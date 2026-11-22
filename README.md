@@ -38,9 +38,17 @@ only from a trusted gateway — never from browsers direct).
 The brain (`levi.db`, ~600 MB SQLite in WAL) is a local volume on the host —
 never committed. Point at it with `LEVI_DB_PATH`.
 
+## Hosting (the beating heart)
+
+```bash
+docker build -t levi .
+docker run -d --name levi   -v /path/to/levi.db:/data/levi.db:ro   -e LEVI_API_KEY=change-me   -p 8777:8777 levi
+```
+
 ## One API for Ritual
 
-Ritual (and any other client) talks only to this door:
+`GET /query?ref=<ref>&caps=text,interlinear,context,language,purpose,chunks,crossref,ancient`
+answers everything in one call. Ritual (and any other client) talks only to this door;
 
 ```
 GET /interlinear?ref=...   -> right-panel words

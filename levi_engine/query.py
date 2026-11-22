@@ -84,6 +84,38 @@ def get_verse(ref: str, translation_list=None) -> dict | None:
     return v
 
 
+def multi(ref: str = "", caps: str = "", q: str = "", limit: int = 20) -> dict:
+    """One API for everything: the verse reference is the signal.
+
+    caps = comma list of: text, interlinear, context, language, purpose,
+    chunks, crossref, ancient, search. Default: text + interlinear.
+    A `q` search ignores caps and returns search results.
+    """
+    if q:
+        return {"ref": ref, "search": search(q, limit=limit)}
+    if not ref:
+        raise ValueError("ref or q required")
+    wanted = {c for c in (caps or "text,interlinear").split(",")}
+    out: dict = {"ref": ref}
+    if "text" in wanted:
+        out["text"] = get_verse(ref)
+    if "interlinear" in wanted:
+        out["interlinear"] = interlinear(ref)
+    if "context" in wanted:
+        out["context"] = context(ref, user_id=None)
+    if "language" in wanted:
+        out["language"] = language(ref)
+    if "purpose" in wanted:
+        out["purpose"] = purpose(ref)
+    if "chunks" in wanted:
+        out["chunks"] = chunks(ref)
+    if "crossref" in wanted:
+        out["crossref"] = crossrefs(ref, limit=limit)
+    if "ancient" in wanted:
+        out["ancient"] = (get_verse(ref) or {}).get("ancient_versions", [])
+    return out
+
+
 def chunks(ref: str) -> list[dict]:
     p = _resolve(ref)
     if not p:
