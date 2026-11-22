@@ -1,0 +1,3167 @@
+{
+  "name": "Levi Monster — Ideal Channel Registry",
+  "version": "0.1.0",
+  "generated": "2026-10-25",
+  "status": "working prototype; broad but uneven",
+  "purpose": "A single, agent-readable Bible-study system that keeps text, original languages, ancient witnesses, language setting, context, and interpretation distinct.",
+  "database": {
+    "path": "data/db/levi.db",
+    "engine": "SQLite 3.46.1 + FTS5",
+    "size_mb": 607.5,
+    "verses": 31102,
+    "tables": [
+      "verses",
+      "translations",
+      "words",
+      "lexicon",
+      "domains",
+      "cross_refs",
+      "lang_tags",
+      "variants",
+      "topics",
+      "commentary",
+      "lxx_verses",
+      "aramaic_bridge",
+      "places",
+      "chunks",
+      "language_purpose",
+      "book_overlap",
+      "characters",
+      "ancient_versions",
+      "aramaic_cognates",
+      "notes",
+      "source_registry",
+      "verses_fts",
+      "sefirot_nodes",
+      "sefirot_links",
+      "sefirot_ref_index",
+      "sefirot_fts"
+    ]
+  },
+  "principles": [
+    "Text first, interpretation later.",
+    "Never flatten a word to one gloss when the lexicon gives several senses.",
+    "Keep languages distinct; mixed verses must say which words are which language.",
+    "Label reconstruction vs manuscript vs translation vs commentary.",
+    "Aramaic bridge is a proxy, not a manuscript.",
+    "Preserve uncertainty and source provenance.",
+    "The database is for LLM agents first; CLI/API/MCP are equal front doors."
+  ],
+  "groups": [
+    {
+      "id": "text_canon",
+      "name": "Text, canon, original languages",
+      "summary": "The spine: verse IDs, translations, Hebrew/Greek, LXX, Vulgate, Peshitta, Targums, apparatus, alignment, chunks.",
+      "channels": [
+        {
+          "id": "canonical_verse_spine",
+          "name": "Canonical verse spine",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "One ID per verse using full book names, e.g. Genesis.1.1 and 1Corinthians.13.4, with testament, book order, chapter, verse, and book context.",
+          "sources": [
+            "scrollmapper",
+            "stepbible"
+          ],
+          "storage": "verses",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [],
+          "feeds": [
+            "every channel"
+          ],
+          "confidence": "high",
+          "notes": "This is the join key for the whole system."
+        },
+        {
+          "id": "kjv_text",
+          "name": "KJV verse text",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "The 1769 King James text for all 31,102 verses, used as the default English reading and search surface.",
+          "sources": [
+            "scrollmapper"
+          ],
+          "storage": "verses.kjv_text, translations",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "translation_compare",
+            "full_text_search"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "translation_compare",
+          "name": "Public-domain translation rack",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "Nine English/Latin translations side by side: KJV, ASV, NHEB, YLT, Darby, BBE, Webster, Geneva 1599, and Vulgate.",
+          "sources": [
+            "scrollmapper"
+          ],
+          "storage": "translations",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "translation_divergence",
+            "alignment_layer"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "hebrew_masoretic_text",
+          "name": "Hebrew Masoretic text",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "TAHOT Hebrew/Aramaic tokens with niqqud, cantillation, transliteration, Strong's codes, morphology, and glosses. Psalm titles are folded onto verse 1 as negative-position tokens.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "verses.hebrew, words",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "interlinear_gloss",
+            "language_tags",
+            "syntax_trees"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "greek_nt_text",
+          "name": "Greek New Testament text",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "TAGNT Greek tokens with transliteration, Strong's codes, morphology, glosses, and edition attestation columns from the STEPBible data.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "verses.greek, words",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "interlinear_gloss",
+            "language_tags",
+            "critical_texts"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "critical_texts",
+          "name": "Critical-text witnesses",
+          "group": "text_canon",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "TAGNT carries edition/attestation columns used by NA28/NA27, SBLGNT, WH, Tregelles, TR, and Byzantine traditions, but the full running texts are not all stored as separate channels.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "words (edition metadata), source_registry",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "greek_nt_text"
+          ],
+          "feeds": [
+            "textual_apparatus",
+            "versification_mapping"
+          ],
+          "confidence": "medium",
+          "notes": "Next step: store each edition as a parallel text or per-token witness set."
+        },
+        {
+          "id": "textual_apparatus",
+          "name": "Textual / spelling apparatus",
+          "group": "text_canon",
+          "status": "partial",
+          "maturity": 3,
+          "summary": "13,236 STEPBible variant records: Ketiv/Qere, meaning variants, spelling variants, and manuscript annotations. This is a working apparatus, not a full BHS/NA28 apparatus.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "variants",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "hebrew_masoretic_text",
+            "greek_nt_text",
+            "critical_texts"
+          ],
+          "feeds": [
+            "translation_divergence",
+            "reception_history"
+          ],
+          "confidence": "medium",
+          "notes": "Variant records retain the source label and token position."
+        },
+        {
+          "id": "septuagint",
+          "name": "Septuagint (Rahlfs 1935)",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Rahlfs Greek Old Testament aligned to canonical verses, with a Psalm-numbering offset and a versification warning. License is CC BY-NC-SA 4.0.",
+          "sources": [
+            "lxx"
+          ],
+          "storage": "lxx_verses, lxx_books",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "translation_compare",
+            "ot_nt_quotations"
+          ],
+          "confidence": "medium",
+          "notes": "Non-Psalms books may still have local versification differences."
+        },
+        {
+          "id": "vulgate",
+          "name": "Latin Vulgate",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Latin Vulgate text loaded as a translation in the parallel rack.",
+          "sources": [
+            "scrollmapper"
+          ],
+          "storage": "translations",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "translation_compare",
+            "reception_history"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "peshitta",
+          "name": "Peshitta (Syriac)",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Peshitta OT and NT verse text (30,512 verses) aligned to canonical IDs from the Aramaic Root Atlas corpus.",
+          "sources": [
+            "aramaic_root_atlas"
+          ],
+          "storage": "ancient_versions",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "koine_aramaic_bridge",
+            "ancient_versions"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "targums",
+          "name": "Targums (Aramaic)",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Targum Onkelos (Torah), Targum Jonathan (Prophets), and Targum Writings (22,164 verses) aligned to canonical IDs.",
+          "sources": [
+            "aramaic_root_atlas"
+          ],
+          "storage": "ancient_versions",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "koine_aramaic_bridge",
+            "jewish_interpretation"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "ancient_versions",
+          "name": "Ancient-version rack",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "A single query surface for Peshitta and Targum readings, alongside LXX and Vulgate in their own channels.",
+          "sources": [
+            "lxx",
+            "aramaic_root_atlas",
+            "scrollmapper"
+          ],
+          "storage": "ancient_versions, lxx_verses, translations",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "peshitta",
+            "targums",
+            "septuagint",
+            "vulgate"
+          ],
+          "feeds": [
+            "translation_compare",
+            "textual_apparatus"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "manuscript_facsimiles",
+          "name": "Manuscript facsimiles / image index",
+          "group": "text_canon",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Links to digitized manuscripts, plates, and scribal images with shelfmark, date, provenance, and transcription status.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "canonical_verse_spine",
+            "source_registry"
+          ],
+          "feeds": [
+            "textual_apparatus",
+            "manuscript_history"
+          ],
+          "confidence": "none",
+          "notes": "Requires museum/archive partnerships or public IIIF manifests."
+        },
+        {
+          "id": "versification_mapping",
+          "name": "Versification mapping",
+          "group": "text_canon",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "English/NRSV-style main refs are used for TAHOT alignment; Psalm LXX numbers are offset; Vulgate/LXX/local Hebrew differences are not yet a complete crosswalk.",
+          "sources": [
+            "stepbible",
+            "lxx"
+          ],
+          "storage": "verses, lxx_verses, chunks",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "septuagint",
+            "translation_compare"
+          ],
+          "confidence": "medium",
+          "notes": "Needed for exact LXX, Vulgate, and Hebrew-title alignment."
+        },
+        {
+          "id": "alignment_layer",
+          "name": "Universal alignment layer",
+          "group": "text_canon",
+          "status": "partial",
+          "maturity": 3,
+          "summary": "Verse-level alignment is exact across translations, original tokens, ancient versions, and commentary. Original-language token order is preserved. KJV word-to-original-word alignment is not yet automatic.",
+          "sources": [
+            "stepbible",
+            "scrollmapper"
+          ],
+          "storage": "verses, words, translations, ancient_versions",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "interlinear_gloss",
+            "syntax_trees",
+            "cross_references"
+          ],
+          "confidence": "medium",
+          "notes": "Next step: forced alignment or manual KJV/Strong's alignment."
+        },
+        {
+          "id": "original_language_chunks",
+          "name": "Original-language chunks (sof pasuq / Greek clause)",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "31,102 chunk rows. Hebrew/Aramaic verses are tagged sof_pasuq with the Masoretic text; Greek verses are tagged greek_clause with the Greek text.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "chunks",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "hebrew_masoretic_text",
+            "greek_nt_text"
+          ],
+          "feeds": [
+            "clause_segmentation",
+            "syntax_trees"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "translation_divergence",
+          "name": "Translation divergence",
+          "group": "text_canon",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Parallel translations make divergence visible, but there is no automated diff, synonym trace, or doctrinal-bias tag yet.",
+          "sources": [
+            "scrollmapper"
+          ],
+          "storage": "translations",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "translation_compare"
+          ],
+          "feeds": [
+            "reception_history",
+            "translation_compare"
+          ],
+          "confidence": "medium",
+          "notes": "Could add token-level diff and translation-family tags."
+        },
+        {
+          "id": "study_notes_chain",
+          "name": "User notes / annotations",
+          "group": "text_canon",
+          "status": "implemented",
+          "maturity": 3,
+          "summary": "Local notes with reference, tag, body, and timestamp; exposed through CLI and MCP.",
+          "sources": [
+            "local"
+          ],
+          "storage": "notes",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "reading_plans",
+            "collaboration"
+          ],
+          "confidence": "",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "language_word",
+      "name": "Language, words, lexicon",
+      "summary": "Strong's, lemma, roots, morphology, interlinear, all senses, semantic domains, characters, places, Aramaic bridge, language purpose.",
+      "channels": [
+        {
+          "id": "strongs",
+          "name": "Strong's numbers",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "Hebrew and Greek Strong's dictionaries plus extended Strong's codes from STEPBible. Every original-language token carries a code where available.",
+          "sources": [
+            "openscriptures_strongs",
+            "stepbible"
+          ],
+          "storage": "lexicon, words.strongs",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "lemma",
+            "roots",
+            "morphology",
+            "semantic_domains",
+            "koine_aramaic_bridge"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "lemma",
+          "name": "Lemma / dictionary form",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Greek lemmas come from TAGNT; Hebrew/Aramaic lemmas are enriched from TBESH/TBESG. 447,094 tokens have a lemma.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "words.lemma, lexicon.lemma",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "strongs"
+          ],
+          "feeds": [
+            "lexical_ambiguity",
+            "theological_lexicons"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "roots",
+          "name": "Roots / root families",
+          "group": "language_word",
+          "status": "partial",
+          "maturity": 3,
+          "summary": "STEPBible root fields and 1,642 Aramaic/Hebrew cognate roots. Hebrew root linking is not complete for every token.",
+          "sources": [
+            "stepbible",
+            "aramaic_root_atlas"
+          ],
+          "storage": "words.root, aramaic_cognates",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "strongs",
+            "lemma"
+          ],
+          "feeds": [
+            "aramaic_cognates",
+            "theological_lexicons"
+          ],
+          "confidence": "medium",
+          "notes": "Next step: normalize root transliterations and link all Hebrew tokens."
+        },
+        {
+          "id": "morphology",
+          "name": "Morphology",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "Hebrew, Aramaic, and Greek morphology codes per token, including tense/aspect, stem, person, number, gender, case, and word type.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "words.morph",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "hebrew_masoretic_text",
+            "greek_nt_text"
+          ],
+          "feeds": [
+            "syntax_trees",
+            "discourse_markers",
+            "language_tags"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "interlinear_gloss",
+          "name": "Interlinear gloss",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "Word-by-word surface, transliteration, Strong's code, morphology, and gloss, ordered by token position.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "words",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "alignment_layer",
+            "morphology"
+          ],
+          "feeds": [
+            "lexical_ambiguity",
+            "syntax_trees"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "lexical_ambiguity",
+          "name": "All possible meanings",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Lexicon entries preserve the full definitions and sense ranges (TBESH, TBESG, Strong's, SDBH, LSJ). The agent can see multiple senses instead of a single gloss.",
+          "sources": [
+            "stepbible",
+            "openscriptures_strongs",
+            "sdbh"
+          ],
+          "storage": "lexicon",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "lemma",
+            "strongs"
+          ],
+          "feeds": [
+            "semantic_domains",
+            "theological_lexicons"
+          ],
+          "confidence": "medium",
+          "notes": "Sense ranking and context selection are not automated yet."
+        },
+        {
+          "id": "semantic_domains",
+          "name": "Semantic domains",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "SDBH semantic-domain links (25,129 rows) for Hebrew and Greek, plus SAHD cultural tags. Domain labels are available per word.",
+          "sources": [
+            "sdbh",
+            "sahd"
+          ],
+          "storage": "domains",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "strongs",
+            "lexical_ambiguity"
+          ],
+          "feeds": [
+            "systematic_theology",
+            "figurative_language"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "louw_nida_framenet",
+          "name": "Louw–Nida / FrameNet / PropBank",
+          "group": "language_word",
+          "status": "ideal-only",
+          "maturity": 1,
+          "summary": "Formal semantic-domain and frame/role annotation beyond SDBH, including frame elements and predicate-argument structure.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "semantic_domains"
+          ],
+          "feeds": [
+            "syntax_trees",
+            "figurative_language"
+          ],
+          "confidence": "none",
+          "notes": "Requires licensed Louw–Nida or frame annotation."
+        },
+        {
+          "id": "theological_lexicons",
+          "name": "Theological lexicons",
+          "group": "language_word",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Strong's, TBESH/TBESG, SDBH, and LSJ entries are bundled. TDNT, NIDOTTE, BDB, HALOT, and BDAG are not bundled because of copyright.",
+          "sources": [
+            "stepbible",
+            "sdbh",
+            "openscriptures_strongs"
+          ],
+          "storage": "lexicon",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "lemma",
+            "roots"
+          ],
+          "feeds": [
+            "lexical_ambiguity",
+            "systematic_theology"
+          ],
+          "confidence": "medium",
+          "notes": "Public-domain BDB/HALOT alternatives could be added later."
+        },
+        {
+          "id": "collocations",
+          "name": "Collocations / phraseology",
+          "group": "language_word",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Repeated word forms and phrases can be found through FTS and token queries, but there is no dedicated collocation or idiom index yet.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "words, verses_fts",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "interlinear_gloss"
+          ],
+          "feeds": [
+            "figurative_language",
+            "discourse_markers"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "figurative_language",
+          "name": "Figurative language / metaphor",
+          "group": "language_word",
+          "status": "partial",
+          "maturity": 1,
+          "summary": "Some figurative senses are visible through lexical definitions, semantic domains, and commentary, but there is no metaphor/idiom tag set.",
+          "sources": [
+            "sdbh",
+            "sahd",
+            "calvin",
+            "fbmeyer"
+          ],
+          "storage": "lexicon, domains, commentary",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "semantic_domains",
+            "collocations"
+          ],
+          "feeds": [
+            "literary_devices",
+            "application_sermon"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "transliteration_pronunciation",
+          "name": "Transliteration / pronunciation",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "STEPBible transliteration for Hebrew, Aramaic, and Greek tokens; useful for spoken-vs-written comparisons, though not a full phonological reconstruction.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "words.translit",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "interlinear_gloss"
+          ],
+          "feeds": [
+            "koine_aramaic_bridge",
+            "spoken_written_register"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "characters",
+          "name": "Characters / prosopography",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 3,
+          "summary": "3,126 TIPNR person entries with name, Strong's code, description, and reference span. The person/place classifier is heuristic.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "characters",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "character_graph",
+            "narrative_timeline"
+          ],
+          "confidence": "medium",
+          "notes": "Some group labels and place names remain; refine with manual review."
+        },
+        {
+          "id": "places_gis",
+          "name": "Places / geography",
+          "group": "language_word",
+          "status": "partial",
+          "maturity": 3,
+          "summary": "3,005 TIPNR place/name entries with descriptions and reference strings. No coordinates, GIS layers, or route reconstruction yet.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "places",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "place_graph",
+            "archaeology",
+            "historical_timeline"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "aramaic_cognates",
+          "name": "Aramaic cognates",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "1,642 Hebrew/Aramaic/Arabic cognate roots from the Aramaic Root Atlas, used as a bridge between Semitic word families.",
+          "sources": [
+            "aramaic_root_atlas"
+          ],
+          "storage": "aramaic_cognates",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "roots"
+          ],
+          "feeds": [
+            "koine_aramaic_bridge",
+            "theological_lexicons"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "koine_aramaic_bridge",
+          "name": "Koine Greek → Galilean Aramaic bridge",
+          "group": "language_word",
+          "status": "partial",
+          "maturity": 3,
+          "summary": "65 curated Greek Strong's → Aramaic/Jewish-Aramaic equivalents, with transliteration, gloss, confidence, and note. Includes directly retained NT words (talitha, qum, abba, ephphatha, Eloi, lema, sabachthani).",
+          "sources": [
+            "local scholarly reconstruction",
+            "aramaic_root_atlas",
+            "stepbible"
+          ],
+          "storage": "aramaic_bridge",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "strongs",
+            "lemma",
+            "peshitta",
+            "targums"
+          ],
+          "feeds": [
+            "information_loss",
+            "spoken_written_register"
+          ],
+          "confidence": "reconstruction",
+          "notes": "This is a labeled proxy, not a manuscript channel. Confidence is high for direct loanwords, medium for semantic equivalents."
+        },
+        {
+          "id": "information_loss",
+          "name": "Information-loss quantifier",
+          "group": "language_word",
+          "status": "partial",
+          "maturity": 1,
+          "summary": "The bridge carries confidence levels and the translation rack exposes divergence, but there is no numeric information-loss score between Greek and Aramaic.",
+          "sources": [
+            "local scholarly reconstruction"
+          ],
+          "storage": "aramaic_bridge, translations",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "koine_aramaic_bridge",
+            "translation_compare"
+          ],
+          "feeds": [
+            "spoken_written_register"
+          ],
+          "confidence": "low",
+          "notes": "Next step: define loss dimensions (aspect, definiteness, wordplay, honorifics) and score them."
+        },
+        {
+          "id": "spoken_written_register",
+          "name": "Spoken vs written register",
+          "group": "language_word",
+          "status": "partial",
+          "maturity": 1,
+          "summary": "Language-purpose labels and Aramaic loanwords provide evidence for speech setting, but there is no dedicated spoken/written classifier.",
+          "sources": [
+            "local scholarly reconstruction",
+            "stepbible"
+          ],
+          "storage": "language_purpose, aramaic_bridge",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "koine_aramaic_bridge",
+            "language_purpose"
+          ],
+          "feeds": [
+            "information_loss",
+            "social_customs"
+          ],
+          "confidence": "low",
+          "notes": "A research channel, not a verdict."
+        },
+        {
+          "id": "language_tags",
+          "name": "Language tags",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "Word-level Hebrew/Aramaic/Greek tags plus verse-level language and mixed-language notes. Daniel 2:4, Ezra, and Aramaic words in the Gospels are represented.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "words.lang, verses.lang, lang_tags",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "hebrew_masoretic_text",
+            "greek_nt_text"
+          ],
+          "feeds": [
+            "language_switch_events",
+            "language_purpose"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "language_switch_events",
+          "name": "Language-switch events",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "298 language tags, including curated events with context and reason (e.g. Daniel's Hebrew→Aramaic switch at the Chaldeans' reply) and word-level Aramaic runs.",
+          "sources": [
+            "stepbible",
+            "local curation"
+          ],
+          "storage": "lang_tags",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "language_tags"
+          ],
+          "feeds": [
+            "language_purpose",
+            "discourse_markers"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "language_purpose",
+          "name": "Language purpose / register per chunk",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 3,
+          "summary": "31,102 verses labeled liturgical, official, common, or trade/administration, with language, period, confidence, and a reason note. Register is heuristic and section-sensitive.",
+          "sources": [
+            "local curation",
+            "book_context"
+          ],
+          "storage": "language_purpose",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "language_tags",
+            "book_context"
+          ],
+          "feeds": [
+            "spoken_written_register",
+            "social_customs"
+          ],
+          "confidence": "heuristic",
+          "notes": "Ezekiel 27 and Revelation 18 are tagged trade/administration; Psalms liturgical; legal codes official."
+        },
+        {
+          "id": "language_period",
+          "name": "Language period",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 3,
+          "summary": "Period/date string inherited from book context, e.g. c. 593–571 BC for Ezekiel or c. AD 90–96 for Revelation.",
+          "sources": [
+            "local curation"
+          ],
+          "storage": "language_purpose.period, book_context.date",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "book_context"
+          ],
+          "feeds": [
+            "historical_timeline",
+            "language_purpose"
+          ],
+          "confidence": "medium",
+          "notes": "Dates are traditional/approximate and should be presented as such."
+        },
+        {
+          "id": "source_language_audit",
+          "name": "Source-language audit",
+          "group": "language_word",
+          "status": "implemented",
+          "maturity": 3,
+          "summary": "Tracks verses with no original-language token row. Eight NT verses are translation-only: 2Cor 13:13–14, John 7:53, Phil 1:16–17, and Rom 16:25–27.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "verses.lang_note",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "language_tags"
+          ],
+          "feeds": [
+            "textual_apparatus",
+            "benchmark_eval"
+          ],
+          "confidence": "high",
+          "notes": "These are versification/textual gaps, not claims that the verses are absent from the canon."
+        }
+      ]
+    },
+    {
+      "id": "syntax_discourse",
+      "name": "Syntax and discourse",
+      "summary": "Clause segmentation, syntax trees, discourse markers, literary devices, genre, speaker/addressee, rhetoric.",
+      "channels": [
+        {
+          "id": "clause_segmentation",
+          "name": "Clause segmentation",
+          "group": "syntax_discourse",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Chunks are verse-level (sof pasuq / Greek clause), with punctuation and morphology available, but there is no automatic clause tree.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "chunks, words",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "original_language_chunks"
+          ],
+          "feeds": [
+            "syntax_trees",
+            "discourse_markers"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "syntax_trees",
+          "name": "Syntax trees",
+          "group": "syntax_discourse",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Dependency or constituency trees per clause, with heads, modifiers, and semantic roles.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "clause_segmentation",
+            "morphology"
+          ],
+          "feeds": [
+            "discourse_markers",
+            "speaker_addressee"
+          ],
+          "confidence": "none",
+          "notes": "Requires a parser trained on Hebrew/Aramaic/Greek or manual annotation."
+        },
+        {
+          "id": "discourse_markers",
+          "name": "Discourse markers",
+          "group": "syntax_discourse",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Connectives and particles are visible in morphology and glosses (e.g. καί, δέ, γάρ, כִּי, וְ), but there is no dedicated marker index or force ranking.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "words, lexicon",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "morphology",
+            "clause_segmentation"
+          ],
+          "feeds": [
+            "rhetorical_structure",
+            "narrative_timeline"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "literary_devices",
+          "name": "Literary devices",
+          "group": "syntax_discourse",
+          "status": "partial",
+          "maturity": 1,
+          "summary": "Chiasm, inclusio, parallelism, irony, and metaphor are partly exposed through commentary and genre, but not systematically tagged.",
+          "sources": [
+            "calvin",
+            "fbmeyer",
+            "local curation"
+          ],
+          "storage": "commentary",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "figurative_language",
+            "poetry_prose"
+          ],
+          "feeds": [
+            "rhetorical_structure",
+            "application_sermon"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "genre_tags",
+          "name": "Genre tags",
+          "group": "syntax_discourse",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "All 66 books have genre and register labels, such as narrative, law, prophecy, wisdom, gospel, epistle, and apocalyptic.",
+          "sources": [
+            "local curation"
+          ],
+          "storage": "book_context.genre",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "language_purpose",
+            "literary_devices"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "speaker_addressee",
+          "name": "Speaker / addressee",
+          "group": "syntax_discourse",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Who speaks, who is addressed, and how the audience changes within a pericope.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "syntax_trees",
+            "discourse_markers"
+          ],
+          "feeds": [
+            "narrative_timeline",
+            "application_sermon"
+          ],
+          "confidence": "none",
+          "notes": "Could be seeded from commentary and speech verbs."
+        },
+        {
+          "id": "narrative_timeline",
+          "name": "Narrative timeline",
+          "group": "syntax_discourse",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Book-level dates and order are present; event sequencing and relative chronology within a narrative are not modeled.",
+          "sources": [
+            "local curation"
+          ],
+          "storage": "book_context.date",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "language_period"
+          ],
+          "feeds": [
+            "historical_timeline",
+            "narrative_timeline"
+          ],
+          "confidence": "low",
+          "notes": ""
+        },
+        {
+          "id": "poetry_prose",
+          "name": "Poetry / prose structure",
+          "group": "syntax_discourse",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Genre labels distinguish poetic books and prophetic poetry, but line breaks, cola, and parallelism are not stored.",
+          "sources": [
+            "local curation",
+            "stepbible"
+          ],
+          "storage": "book_context.genre, words",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "genre_tags"
+          ],
+          "feeds": [
+            "literary_devices",
+            "rhetorical_structure"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "rhetorical_structure",
+          "name": "Rhetorical structure",
+          "group": "syntax_discourse",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Argument structure, climax, chiasm, and rhetorical questions mapped across a pericope or letter.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "discourse_markers",
+            "literary_devices"
+          ],
+          "feeds": [
+            "application_sermon",
+            "systematic_theology"
+          ],
+          "confidence": "none",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "cross_topical",
+      "name": "Cross-reference and topical",
+      "summary": "Cross-references, book overlap, Synoptic parallels, OT-in-NT, topics, character/place graphs, thematic trails.",
+      "channels": [
+        {
+          "id": "cross_references",
+          "name": "Cross-references",
+          "group": "cross_topical",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "256,649 OpenBible community cross-references, ranked by votes, with linked verse text and reference labels.",
+          "sources": [
+            "openbible_xref"
+          ],
+          "storage": "cross_refs",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "book_cross_refs",
+            "thematic_trails",
+            "ot_nt_quotations"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "book_cross_refs",
+          "name": "Book cross-references / overlap",
+          "group": "cross_topical",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "792 book-to-book overlap edges, scored by shared cross-reference targets. For example, Romans links strongly to Psalms, Acts, 1 Corinthians, John, and Isaiah.",
+          "sources": [
+            "openbible_xref"
+          ],
+          "storage": "book_overlap",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "cross_references"
+          ],
+          "feeds": [
+            "thematic_trails",
+            "systematic_theology"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "synoptic_parallels",
+          "name": "Synoptic parallels / harmony",
+          "group": "cross_topical",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Shared references and Gospel passages can be found through cross-references and FTS, but there is no curated Synoptic harmony table.",
+          "sources": [
+            "openbible_xref",
+            "stepbible"
+          ],
+          "storage": "cross_refs, verses",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "cross_references"
+          ],
+          "feeds": [
+            "ot_nt_quotations",
+            "translation_divergence"
+          ],
+          "confidence": "medium",
+          "notes": ""
+        },
+        {
+          "id": "ot_nt_quotations",
+          "name": "OT in NT quotations / allusions",
+          "group": "cross_topical",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Cross-references and text search expose many quotations, but there is no curated quotation/allusion index with direction and wording.",
+          "sources": [
+            "openbible_xref",
+            "stepbible"
+          ],
+          "storage": "cross_refs, verses_fts",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "cross_references",
+            "septuagint"
+          ],
+          "feeds": [
+            "reception_history",
+            "systematic_theology"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "topical_index",
+          "name": "Topical index",
+          "group": "cross_topical",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "373,712 links from Nave's Topical Bible and Torrey's Topical Textbook to verses, searched by topic or verse.",
+          "sources": [
+            "nave",
+            "torrey"
+          ],
+          "storage": "topics",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "thematic_trails",
+            "systematic_theology",
+            "application_sermon"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "character_graph",
+          "name": "Character graph",
+          "group": "cross_topical",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Characters and references are present, but relationships (father/son, king/subject, disciple/teacher) are not yet edges.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "characters",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "characters"
+          ],
+          "feeds": [
+            "narrative_timeline",
+            "social_customs"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "place_graph",
+          "name": "Place graph",
+          "group": "cross_topical",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Places and references are present, but routes, distances, regions, and containment are not modeled.",
+          "sources": [
+            "stepbible"
+          ],
+          "storage": "places",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "places_gis"
+          ],
+          "feeds": [
+            "archaeology",
+            "historical_timeline"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "thematic_trails",
+          "name": "Thematic trails",
+          "group": "cross_topical",
+          "status": "partial",
+          "maturity": 3,
+          "summary": "Topics, cross-references, and book overlap can be chained manually; there is no saved trail object yet.",
+          "sources": [
+            "openbible_xref",
+            "nave",
+            "torrey"
+          ],
+          "storage": "cross_refs, topics, book_overlap",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "cross_references",
+            "topical_index"
+          ],
+          "feeds": [
+            "systematic_theology",
+            "reading_plans"
+          ],
+          "confidence": "",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "history_culture",
+      "name": "History, culture, background",
+      "summary": "Book context, ANE background, archaeology, timeline, customs, legal/economic institutions, manuscript history, source criticism.",
+      "channels": [
+        {
+          "id": "book_context",
+          "name": "Book context",
+          "group": "history_culture",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "All 66 books have author/tradition, date, genre, audience, purpose, language register, and summary.",
+          "sources": [
+            "local curation"
+          ],
+          "storage": "book_context",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "language_purpose",
+            "genre_tags",
+            "historical_timeline"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "ane_background",
+          "name": "Ancient Near East background",
+          "group": "history_culture",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "SAHD cultural tags, book context, and commentary provide some ANE background; there is no full ANE text corpus or comparative-law database.",
+          "sources": [
+            "sahd",
+            "calvin",
+            "fbmeyer"
+          ],
+          "storage": "domains, commentary",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "book_context",
+            "social_customs"
+          ],
+          "feeds": [
+            "archaeology",
+            "legal_economic"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "archaeology",
+          "name": "Archaeology",
+          "group": "history_culture",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Site reports, stratigraphy, artifacts, and material-culture links tied to places and periods.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "places_gis",
+            "historical_timeline"
+          ],
+          "feeds": [
+            "social_customs",
+            "ane_background"
+          ],
+          "confidence": "none",
+          "notes": "Requires licensed site data or public archaeological inventories."
+        },
+        {
+          "id": "historical_timeline",
+          "name": "Historical timeline",
+          "group": "history_culture",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Book-level date ranges exist; there is no synchronised event timeline across Israel, Assyria, Babylon, Persia, Greece, and Rome.",
+          "sources": [
+            "local curation"
+          ],
+          "storage": "book_context.date",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "book_context",
+            "language_period"
+          ],
+          "feeds": [
+            "narrative_timeline",
+            "archaeology"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "social_customs",
+          "name": "Social / cultural customs",
+          "group": "history_culture",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Commentary and SAHD tags expose customs such as kinship, purity, patronage, and honor/shame, but there is no custom index.",
+          "sources": [
+            "sahd",
+            "calvin",
+            "fbmeyer"
+          ],
+          "storage": "domains, commentary",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "ane_background"
+          ],
+          "feeds": [
+            "legal_economic",
+            "application_sermon"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "legal_economic",
+          "name": "Legal / economic institutions",
+          "group": "history_culture",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Language-purpose tags mark legal codes and trade/administration sections; no dedicated legal or economic institution database.",
+          "sources": [
+            "local curation",
+            "sahd"
+          ],
+          "storage": "language_purpose, domains",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "language_purpose",
+            "social_customs"
+          ],
+          "feeds": [
+            "ane_background",
+            "application_sermon"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "manuscript_history",
+          "name": "Manuscript history",
+          "group": "history_culture",
+          "status": "partial",
+          "maturity": 1,
+          "summary": "Source registry and textual variants provide provenance clues; no full manuscript catalog or scribal-history timeline.",
+          "sources": [
+            "source_registry",
+            "stepbible"
+          ],
+          "storage": "source_registry, variants",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "textual_apparatus",
+            "source_registry"
+          ],
+          "feeds": [
+            "reception_history",
+            "critical_texts"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "source_criticism",
+          "name": "Source criticism / documentary hypotheses",
+          "group": "history_culture",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Documentary, redaction, and source hypotheses with evidence and counter-evidence.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "historical_timeline",
+            "manuscript_history"
+          ],
+          "feeds": [
+            "reception_history",
+            "modern_critical_commentary"
+          ],
+          "confidence": "none",
+          "notes": "Interpretive and contested; must be labeled as a model, not text."
+        }
+      ]
+    },
+    {
+      "id": "interpretation",
+      "name": "Interpretation and reception",
+      "summary": "Scholar commentary, Jewish interpretation, Patristics, medieval/Reformation/modern commentary, confession, reception, systematics, application.",
+      "channels": [
+        {
+          "id": "scholar_commentary",
+          "name": "Scholar commentary",
+          "group": "interpretation",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "15,046 public-domain commentary entries: John Calvin (13,106) and F. B. Meyer (1,940).",
+          "sources": [
+            "calvin",
+            "fbmeyer"
+          ],
+          "storage": "commentary",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "reception_history",
+            "application_sermon"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "jewish_interpretation",
+          "name": "Jewish interpretation",
+          "group": "interpretation",
+          "status": "on-demand",
+          "maturity": 3,
+          "summary": "Sefaria fetch/cache for Rashi, Ibn Ezra, and Ramban; offline Targum Onkelos, Jonathan, and Writings. Network is needed on first fetch.",
+          "sources": [
+            "sefaria",
+            "aramaic_root_atlas"
+          ],
+          "storage": "commentary, ancient_versions",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "targums",
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "reception_history",
+            "medieval_commentary"
+          ],
+          "confidence": "high",
+          "notes": "Respect Sefaria's terms and rate limits; results are cached locally."
+        },
+        {
+          "id": "patristic_commentary",
+          "name": "Patristic commentary",
+          "group": "interpretation",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Greek/Latin fathers and early Christian interpreters, with translation, provenance, and theological tradition tags.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "scholar_commentary",
+            "reception_history"
+          ],
+          "feeds": [
+            "confessional_traditions",
+            "reception_history"
+          ],
+          "confidence": "none",
+          "notes": "Sources include public-domain ANF/NPNF, but not yet ingested."
+        },
+        {
+          "id": "medieval_commentary",
+          "name": "Medieval commentary",
+          "group": "interpretation",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Rashi, Ibn Ezra, and Ramban are available on demand through Sefaria; Christian medieval commentary is not yet ingested.",
+          "sources": [
+            "sefaria"
+          ],
+          "storage": "commentary",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "jewish_interpretation"
+          ],
+          "feeds": [
+            "reception_history",
+            "confessional_traditions"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "reformation_commentary",
+          "name": "Reformation commentary",
+          "group": "interpretation",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Calvin is fully ingested; the Geneva Bible text and notes are not separated, and Lutherian/Anabaptist commentary is absent.",
+          "sources": [
+            "calvin",
+            "scrollmapper"
+          ],
+          "storage": "commentary, translations",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "scholar_commentary"
+          ],
+          "feeds": [
+            "reception_history",
+            "confessional_traditions"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "modern_critical_commentary",
+          "name": "Modern critical commentary",
+          "group": "interpretation",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Modern historical-critical, literary, and social-scientific commentary with citations and contested positions.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "source_criticism",
+            "scholar_commentary"
+          ],
+          "feeds": [
+            "reception_history",
+            "benchmark_eval"
+          ],
+          "confidence": "none",
+          "notes": "Copyright and licensing are the main blockers."
+        },
+        {
+          "id": "confessional_traditions",
+          "name": "Confessional / tradition tags",
+          "group": "interpretation",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Labels for Catholic, Orthodox, Lutheran, Reformed, Anabaptist, Anglican, Baptist, Pentecostal, and other readings.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "scholar_commentary",
+            "reception_history"
+          ],
+          "feeds": [
+            "systematic_theology",
+            "application_sermon"
+          ],
+          "confidence": "none",
+          "notes": ""
+        },
+        {
+          "id": "reception_history",
+          "name": "Reception history",
+          "group": "interpretation",
+          "status": "partial",
+          "maturity": 1,
+          "summary": "Commentary and translation history give a thin reception trail; there is no curated history of interpretation by era and region.",
+          "sources": [
+            "calvin",
+            "fbmeyer",
+            "sefaria"
+          ],
+          "storage": "commentary",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "scholar_commentary",
+            "jewish_interpretation"
+          ],
+          "feeds": [
+            "confessional_traditions",
+            "modern_critical_commentary"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "systematic_theology",
+          "name": "Systematic theology topics",
+          "group": "interpretation",
+          "status": "partial",
+          "maturity": 3,
+          "summary": "Nave/Torrey topics and semantic domains support theological retrieval, but there is no systematic-theology schema (doctrine, proof-texts, positions).",
+          "sources": [
+            "nave",
+            "torrey",
+            "sdbh"
+          ],
+          "storage": "topics, domains",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "topical_index",
+            "semantic_domains"
+          ],
+          "feeds": [
+            "application_sermon",
+            "confessional_traditions"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "application_sermon",
+          "name": "Application / sermon notes",
+          "group": "interpretation",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "F. B. Meyer and Calvin provide devotional and pastoral material; there is no sermon outline or application generator beyond the agent prompt.",
+          "sources": [
+            "fbmeyer",
+            "calvin"
+          ],
+          "storage": "commentary",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "scholar_commentary",
+            "topical_index"
+          ],
+          "feeds": [
+            "reading_plans"
+          ],
+          "confidence": "",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "agent_search",
+      "name": "Search, agent, infrastructure",
+      "summary": "FTS, vector search (planned), MCP, HTTP API, CLI, source registry, caching, notes, plans, export, plugins, compliance, evaluation.",
+      "channels": [
+        {
+          "id": "full_text_search",
+          "name": "Full-text search",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "SQLite FTS5 over KJV, Hebrew, Greek, and enriched gloss text, with filters for testament, book, and translation.",
+          "sources": [
+            "local"
+          ],
+          "storage": "verses_fts",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "semantic_vector_search",
+            "ask"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "semantic_vector_search",
+          "name": "Semantic / vector search",
+          "group": "agent_search",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Embedding search over verses, pericopes, commentary, and topics for meaning-based retrieval.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "full_text_search"
+          ],
+          "feeds": [
+            "ask",
+            "thematic_trails"
+          ],
+          "confidence": "none",
+          "notes": "No NumPy/sentence-transformers/Ollama installed yet; FTS is the current retrieval path."
+        },
+        {
+          "id": "mcp_server",
+          "name": "MCP stdio server",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "Newline-delimited JSON-RPC MCP server with 37 tools, including `levi_whoami`, `levi_user_notebook`, and `levi_user_remember`, plus initialize instructions that name the current user and study/recall prompts for agent clients.",
+          "sources": [
+            "local"
+          ],
+          "storage": "levi_engine/mcp.py",
+          "access": [
+            "mcp"
+          ],
+          "depends_on": [
+            "full_text_search",
+            "all query channels",
+            "local_user_identity"
+          ],
+          "feeds": [
+            "agent synthesis"
+          ],
+          "confidence": "",
+          "notes": "The MCP process resolves identity server-side. It never asks the client or the model for a password, API key, session token, or user id."
+        },
+        {
+          "id": "http_api",
+          "name": "HTTP API",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Local JSON HTTP API with the same query surface as the CLI and MCP server, including `/whoami`, `/users`, `/user/notebook`, `/user/remember`, overview, Sefirot threads/mesh/path/review, and doctor endpoints. Identity is resolved server-side.",
+          "sources": [
+            "local"
+          ],
+          "storage": "levi_engine/api.py",
+          "access": [
+            "http"
+          ],
+          "depends_on": [
+            "full_text_search",
+            "local_user_identity"
+          ],
+          "feeds": [
+            "web UI",
+            "integrations"
+          ],
+          "confidence": "",
+          "notes": "Unauthenticated and localhost-bound. The optional `X-Levi-User` header is ignored unless `LEVI_TRUST_USER_HEADER=1` and must only be set by an authenticated local proxy; the browser and the model must never choose an identity."
+        },
+        {
+          "id": "cli",
+          "name": "CLI",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 5,
+          "summary": "Standalone `bin/levi` launcher with verse, chapter, interlinear, word, search, crossref, topic, commentary, language, context, ask, purpose, chunks, overlap, character, Sefaria, notes, Sefirot (including study scan/threads/mesh and Markdown export), `whoami`, `user list/show/remember/scan`, overview, doctor, backup, restore, and build commands. The default context page is quiet; `--full` adds lexical detail. Running with no command shows the overview and current user.",
+          "sources": [
+            "local"
+          ],
+          "storage": "levi_engine/cli.py",
+          "access": [
+            "cli"
+          ],
+          "depends_on": [
+            "all query channels"
+          ],
+          "feeds": [
+            "human study",
+            "debugging"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "source_registry",
+          "name": "Source registry",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Tracks source name, kind, license, path, status, row count, and notes for every bundled or on-demand source.",
+          "sources": [
+            "local"
+          ],
+          "storage": "source_registry",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "all sources"
+          ],
+          "feeds": [
+            "versioning_provenance",
+            "rate_limit_compliance"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "caching_offline",
+          "name": "Caching / offline use",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "The main database is local and offline; Sefaria results are cached in commentary/ancient_versions after first fetch.",
+          "sources": [
+            "local",
+            "sefaria"
+          ],
+          "storage": "data/db/levi.db",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "source_registry"
+          ],
+          "feeds": [
+            "rate_limit_compliance",
+            "backup_restore"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "notes_annotations",
+          "name": "Notes / annotations",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 3,
+          "summary": "Local notes tied to references, with tags and timestamps.",
+          "sources": [
+            "local"
+          ],
+          "storage": "notes",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine"
+          ],
+          "feeds": [
+            "reading_plans",
+            "collaboration"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "sefirot",
+          "name": "Sefirot — verse-first notebook, study threads, and personal cross-references",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Verse-first study memory. Layer 1 is Levi's notebook: title, body, scripture anchors, tags, confidence, provenance, and an optional parent note. A study thread is one Markdown file stored as `kind=study`; each `##` heading is a `kind=section` chunk used for search and organization, not as a matching key. The scanner extracts explicit scripture citations into `sefirot_ref_index`. `mesh` starts at a verse, returns its text and every memory anchored or personally linked there (study section or manual note), then follows the public `cross_refs` table to neighboring verses and their memories. Layer 2 is a set of typed personal cross-reference links owned by a note; each link targets a Bible verse or another Layer 1 entry. Recall searches the notebook and expands through links; trace retraces an engram tree; path finds the shortest visible connection; review shows notes worth revisiting; unlink removes one personal link; Markdown and Mermaid exports make the notebook portable. A registered user notebook is indexed as a `source=user` study thread and scoped by `user_id`, so personal context and shared studies coexist in one verse graph.",
+          "sources": [
+            "local"
+          ],
+          "storage": "sefirot_nodes, sefirot_links, sefirot_ref_index, sefirot_fts, cross_refs, data/studies, data/users/*.md",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "canonical_verse_spine",
+            "full_text_search",
+            "notes_annotations"
+          ],
+          "feeds": [
+            "context",
+            "ask",
+            "thematic_trails",
+            "reading_plans"
+          ],
+          "confidence": "working",
+          "notes": "Verse references are the signal; section and thread names are labels for where a memory lives. Layer 1 references Layer 2 and may also reference Layer 1. Study scanning is an explicit sync, not a watcher; references must be written as explicit citations and `###` stays inside its `##` chunk. `mesh --depth` follows Bible cross-references up to three steps and does not use embeddings or section-title similarity. Seed notes are clearly marked examples, not doctrine. CLI: `levi sefirot ...`; MCP: `levi_sefirot_*`; HTTP: `/sefirot/*`. User notebooks are scanned by the same command and filtered by `user_id` in mesh, recall, threads, show, trace, path, review, list, and exports. The graph is automatically computed from explicit similarity signals (for now shared verse references and Bible cross-references); future edge types may add chunks, semantic similarity, and other user content.",
+          "layers": [
+            {
+              "layer": 1,
+              "name": "Notebook and study threads",
+              "storage": "sefirot_nodes",
+              "description": "Levi's own study entries. `kind=study` is a whole Markdown session; `kind=section` is one `##` chunk under it. Manual notes are also Layer 1."
+            },
+            {
+              "layer": 2,
+              "name": "Personal cross-references",
+              "storage": "sefirot_links",
+              "description": "Typed, weighted links owned by a Layer 1 entry. A link points to a Bible reference or to another Layer 1 entry."
+            }
+          ]
+        },
+        {
+          "id": "reading_plans",
+          "name": "Reading plans",
+          "group": "agent_search",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Plans by book, theme, feast, or doctrine, with progress and notes.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "notes_annotations",
+            "topical_index"
+          ],
+          "feeds": [
+            "application_sermon",
+            "collaboration"
+          ],
+          "confidence": "none",
+          "notes": ""
+        },
+        {
+          "id": "export_citation",
+          "name": "Export / citation",
+          "group": "agent_search",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Context can be exported as JSON or Markdown, but there is no citation manager, BibTeX, or source-page formatter.",
+          "sources": [
+            "local"
+          ],
+          "storage": "context_json, context_markdown",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "source_registry"
+          ],
+          "feeds": [
+            "collaboration",
+            "benchmark_eval"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "audio_tts",
+          "name": "Audio / TTS",
+          "group": "agent_search",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Read verses and commentary aloud, with language-aware pronunciation.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "transliteration_pronunciation"
+          ],
+          "feeds": [
+            "mobile_desktop",
+            "multilingual_ui"
+          ],
+          "confidence": "none",
+          "notes": ""
+        },
+        {
+          "id": "collaboration",
+          "name": "Collaboration",
+          "group": "agent_search",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Shared notes, trails, plans, and commentary across users.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "notes_annotations",
+            "reading_plans"
+          ],
+          "feeds": [
+            "security_privacy",
+            "multilingual_ui"
+          ],
+          "confidence": "none",
+          "notes": ""
+        },
+        {
+          "id": "plugin_api",
+          "name": "Plugin API",
+          "group": "agent_search",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Stable hooks for adding channels, parsers, display layers, and agent tools.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "mcp_server",
+            "http_api"
+          ],
+          "feeds": [
+            "collaboration",
+            "benchmark_eval"
+          ],
+          "confidence": "none",
+          "notes": ""
+        },
+        {
+          "id": "rate_limit_compliance",
+          "name": "Rate-limit / license compliance",
+          "group": "agent_search",
+          "status": "partial",
+          "maturity": 3,
+          "summary": "Sefaria calls are spaced and cached; LXX is CC BY-NC-SA; SDBH is CC BY-SA; STEPBible is CC BY. No automated license gate yet.",
+          "sources": [
+            "source_registry"
+          ],
+          "storage": "source_registry",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "source_registry",
+            "caching_offline"
+          ],
+          "feeds": [
+            "versioning_provenance"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "versioning_provenance",
+          "name": "Versioning / provenance",
+          "group": "agent_search",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Source registry and DB build steps record provenance, but there is no immutable build manifest, checksum, or schema-version migration system.",
+          "sources": [
+            "local"
+          ],
+          "storage": "source_registry",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "source_registry"
+          ],
+          "feeds": [
+            "benchmark_eval",
+            "backup_restore"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "benchmark_eval",
+          "name": "Benchmark / evaluation",
+          "group": "agent_search",
+          "status": "ideal-only",
+          "maturity": 0,
+          "summary": "Golden questions, retrieval recall, citation accuracy, and hallucination checks for the agent.",
+          "sources": [],
+          "storage": "",
+          "access": [
+            "none"
+          ],
+          "depends_on": [
+            "semantic_vector_search",
+            "full_text_search"
+          ],
+          "feeds": [
+            "versioning_provenance",
+            "modern_critical_commentary"
+          ],
+          "confidence": "none",
+          "notes": "Needed before claiming 'maximally broad' means 'reliable'."
+        },
+        {
+          "id": "multilingual_ui",
+          "name": "Multilingual UI",
+          "group": "agent_search",
+          "status": "partial",
+          "maturity": 1,
+          "summary": "Translations and original languages are available; there is no localized interface or parallel display UI beyond CLI/API JSON.",
+          "sources": [
+            "scrollmapper"
+          ],
+          "storage": "translations",
+          "access": [
+            "cli",
+            "http"
+          ],
+          "depends_on": [
+            "translation_compare"
+          ],
+          "feeds": [
+            "mobile_desktop",
+            "audio_tts"
+          ],
+          "confidence": "",
+          "notes": ""
+        },
+        {
+          "id": "security_privacy",
+          "name": "Security / privacy",
+          "group": "agent_search",
+          "status": "partial",
+          "maturity": 2,
+          "summary": "Local SQLite, no authenticated accounts, no telemetry. A local user identity registry exists, but identity is ambient and the HTTP API still binds to localhost by default.",
+          "sources": [
+            "local"
+          ],
+          "storage": "data/db/levi.db; data/users.json",
+          "access": [
+            "cli",
+            "http"
+          ],
+          "depends_on": [
+            "notes_annotations"
+          ],
+          "feeds": [
+            "collaboration"
+          ],
+          "confidence": "medium",
+          "notes": "Do not expose the API publicly without auth/reverse proxy. The optional trusted user header must only be set by an authenticated server-side proxy."
+        },
+        {
+          "id": "local_user_identity",
+          "name": "Local user identity and personal notebook",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 3,
+          "summary": "A JSON user table at `data/users.json` defaults to Damian. Identity is resolved server-side from an explicit trusted id, `LEVI_USER`, the OS account, or the registry default. No password, API key, or session token is stored or sent to the model. Each user has a Markdown notebook under `data/users/`; its `##` sections and explicit scripture references are scanned into Sefirot as a `source=user` study thread with `user_id` scoping. `levi whoami`, `levi user show/remember/scan`, MCP `levi_whoami`/`levi_user_notebook`/`levi_user_remember`, and HTTP `/whoami`, `/user/notebook`, `/user/remember` expose the feature.",
+          "sources": [
+            "local"
+          ],
+          "storage": "data/users.json, data/users/*.md, sefirot_nodes.user_id",
+          "access": [
+            "cli",
+            "mcp",
+            "http"
+          ],
+          "depends_on": [
+            "sefirot",
+            "notes_annotations"
+          ],
+          "feeds": [
+            "collaboration"
+          ],
+          "confidence": "high",
+          "notes": "The HTTP trusted header (`LEVI_TRUST_USER_HEADER=1`) is opt-in and is only safe behind an authenticated local proxy. Dedicated Ritual website accounts, passkeys/OAuth, and per-account authorization remain future work. The registry contains identity metadata only."
+        },
+        {
+          "id": "backup_restore",
+          "name": "Backup / restore",
+          "group": "agent_search",
+          "status": "implemented",
+          "maturity": 4,
+          "summary": "Online SQLite backup with PRAGMA quick_check, retention pruning, and an offline restore that requires --yes, snapshots the current database first, and verifies the restored copy.",
+          "sources": [
+            "local"
+          ],
+          "storage": "data/db/levi.db, data/backups",
+          "access": [
+            "cli",
+            "mcp"
+          ],
+          "depends_on": [
+            "caching_offline"
+          ],
+          "feeds": [
+            "versioning_provenance",
+            "security_privacy"
+          ],
+          "confidence": "high",
+          "notes": "MCP exposes backup only; restore is CLI-only because it replaces the live database. There is still no scheduler or schema-version migration workflow."
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "canonical_verse_spine",
+      "to": "alignment_layer",
+      "relation": "provides stable IDs",
+      "why": "Every channel joins on the same verse ID."
+    },
+    {
+      "from": "alignment_layer",
+      "to": "interlinear_gloss",
+      "relation": "orders tokens",
+      "why": "The interlinear is only useful if token order and verse membership are stable."
+    },
+    {
+      "from": "strongs",
+      "to": "lemma",
+      "relation": "lexical key",
+      "why": "Strong's codes connect tokens to dictionary forms and glosses."
+    },
+    {
+      "from": "strongs",
+      "to": "morphology",
+      "relation": "grammatical key",
+      "why": "Morphology codes attach to the same token."
+    },
+    {
+      "from": "strongs",
+      "to": "semantic_domains",
+      "relation": "meaning key",
+      "why": "SDBH domains are indexed by Strong's/extended code."
+    },
+    {
+      "from": "strongs",
+      "to": "koine_aramaic_bridge",
+      "relation": "bridge key",
+      "why": "The Aramaic proxy is keyed by Greek Strong's number."
+    },
+    {
+      "from": "peshitta",
+      "to": "koine_aramaic_bridge",
+      "relation": "ancient parallel",
+      "why": "Peshitta gives a real Syriac wording to compare with the reconstruction."
+    },
+    {
+      "from": "targums",
+      "to": "koine_aramaic_bridge",
+      "relation": "ancient parallel",
+      "why": "Targums give Jewish Aramaic phrasing and interpretive vocabulary."
+    },
+    {
+      "from": "koine_aramaic_bridge",
+      "to": "information_loss",
+      "relation": "confidence input",
+      "why": "Loss estimates must inherit the bridge's confidence and note."
+    },
+    {
+      "from": "information_loss",
+      "to": "spoken_written_register",
+      "relation": "inference",
+      "why": "Loss patterns help infer what speech setting the written Greek preserves."
+    },
+    {
+      "from": "language_tags",
+      "to": "language_switch_events",
+      "relation": "detects switches",
+      "why": "Word-level tags reveal mixed-language runs."
+    },
+    {
+      "from": "language_switch_events",
+      "to": "language_purpose",
+      "relation": "explains setting",
+      "why": "A switch is meaningful only with genre, audience, and register."
+    },
+    {
+      "from": "language_purpose",
+      "to": "language_period",
+      "relation": "time context",
+      "why": "Register is interpreted within a historical period."
+    },
+    {
+      "from": "original_language_chunks",
+      "to": "clause_segmentation",
+      "relation": "unit",
+      "why": "Chunks are the first clause-like unit."
+    },
+    {
+      "from": "clause_segmentation",
+      "to": "syntax_trees",
+      "relation": "parse unit",
+      "why": "Trees need clauses."
+    },
+    {
+      "from": "syntax_trees",
+      "to": "discourse_markers",
+      "relation": "structure",
+      "why": "Marker scope depends on clause structure."
+    },
+    {
+      "from": "cross_references",
+      "to": "book_cross_refs",
+      "relation": "aggregate",
+      "why": "Book overlap is computed from verse-level cross-references."
+    },
+    {
+      "from": "book_cross_refs",
+      "to": "thematic_trails",
+      "relation": "navigation",
+      "why": "Book-level links seed thematic trails."
+    },
+    {
+      "from": "topical_index",
+      "to": "systematic_theology",
+      "relation": "doctrine retrieval",
+      "why": "Topics are the raw material for doctrinal retrieval."
+    },
+    {
+      "from": "systematic_theology",
+      "to": "application_sermon",
+      "relation": "application",
+      "why": "Application should be downstream of text, context, and doctrine."
+    },
+    {
+      "from": "characters",
+      "to": "character_graph",
+      "relation": "nodes",
+      "why": "Characters are nodes; relationships are future edges."
+    },
+    {
+      "from": "places_gis",
+      "to": "place_graph",
+      "relation": "nodes",
+      "why": "Places are nodes; routes and containment are future edges."
+    },
+    {
+      "from": "ancient_versions",
+      "to": "textual_apparatus",
+      "relation": "witnesses",
+      "why": "Ancient versions are evidence for textual and interpretive variation."
+    },
+    {
+      "from": "textual_apparatus",
+      "to": "versification_mapping",
+      "relation": "alignment",
+      "why": "Variants often sit at verse-boundary differences."
+    },
+    {
+      "from": "scholar_commentary",
+      "to": "reception_history",
+      "relation": "trail",
+      "why": "Commentary is a reception trail, not a neutral fact."
+    },
+    {
+      "from": "reception_history",
+      "to": "confessional_traditions",
+      "relation": "labels",
+      "why": "Traditions help classify readings."
+    },
+    {
+      "from": "source_registry",
+      "to": "versioning_provenance",
+      "relation": "manifest",
+      "why": "Provenance starts with the source registry."
+    },
+    {
+      "from": "versioning_provenance",
+      "to": "benchmark_eval",
+      "relation": "reproducibility",
+      "why": "Evaluation needs a fixed build."
+    },
+    {
+      "from": "full_text_search",
+      "to": "semantic_vector_search",
+      "relation": "retrieval upgrade",
+      "why": "Vector search augments, not replaces, exact search."
+    },
+    {
+      "from": "mcp_server",
+      "to": "http_api",
+      "relation": "same query surface",
+      "why": "Both expose the query layer to agents and apps."
+    },
+    {
+      "from": "http_api",
+      "to": "cli",
+      "relation": "same query surface",
+      "why": "The CLI is the debugging and human-study path."
+    },
+    {
+      "from": "notes_annotations",
+      "to": "sefirot",
+      "relation": "note can grow into an engram",
+      "why": "A simple note can be promoted into anchored, linked study memory."
+    },
+    {
+      "from": "sefirot",
+      "to": "context",
+      "relation": "prior study memory",
+      "why": "Context bundles surface related notebook notes before synthesis."
+    },
+    {
+      "from": "sefirot",
+      "to": "ask",
+      "relation": "recall before answer",
+      "why": "Ask recalls Levi's prior notes so the same ground is not studied twice."
+    },
+    {
+      "from": "cross_references",
+      "to": "sefirot",
+      "relation": "community links vs personal links",
+      "why": "OpenBible links are shared evidence; Sefirot links are Levi's own curated connections."
+    },
+    {
+      "from": "sefirot",
+      "to": "thematic_trails",
+      "relation": "traceable paths",
+      "why": "A trace is a small, personal thematic trail through scripture and notes."
+    },
+    {
+      "from": "notes_annotations",
+      "to": "reading_plans",
+      "relation": "user state",
+      "why": "Plans need notes and progress."
+    },
+    {
+      "from": "reading_plans",
+      "to": "collaboration",
+      "relation": "shared state",
+      "why": "Collaboration is future."
+    }
+  ],
+  "message_synthesis_pipeline": [
+    {
+      "step": 1,
+      "name": "Resolve",
+      "channels": [
+        "canonical_verse_spine",
+        "versification_mapping"
+      ],
+      "action": "Parse the reference, resolve the book, and emit a canonical verse ID. Flag chapter-only, range, or ambiguous refs."
+    },
+    {
+      "step": 2,
+      "name": "Read",
+      "channels": [
+        "kjv_text",
+        "translation_compare",
+        "hebrew_masoretic_text",
+        "greek_nt_text",
+        "original_language_chunks"
+      ],
+      "action": "Pull the verse in the requested translations, plus the original-language tokens and chunk type."
+    },
+    {
+      "step": 3,
+      "name": "Aligned words",
+      "channels": [
+        "alignment_layer",
+        "strongs",
+        "lemma",
+        "roots",
+        "morphology",
+        "interlinear_gloss",
+        "lexical_ambiguity"
+      ],
+      "action": "Show each token with surface, transliteration, Strong's, lemma, root, morphology, gloss, and all lexical senses. Never reduce a word to one gloss."
+    },
+    {
+      "step": 4,
+      "name": "Language layer",
+      "channels": [
+        "language_tags",
+        "language_switch_events",
+        "language_purpose",
+        "language_period",
+        "spoken_written_register"
+      ],
+      "action": "State the language(s), any switch and its reason, the register, and the period. For mixed verses, explain which words are which language."
+    },
+    {
+      "step": 5,
+      "name": "Witnesses",
+      "channels": [
+        "septuagint",
+        "vulgate",
+        "peshitta",
+        "targums",
+        "ancient_versions",
+        "textual_apparatus",
+        "critical_texts"
+      ],
+      "action": "Compare ancient versions and variants. Label reconstruction vs manuscript vs translation. Quote the actual wording when useful."
+    },
+    {
+      "step": 6,
+      "name": "Aramaic bridge",
+      "channels": [
+        "koine_aramaic_bridge",
+        "aramaic_cognates",
+        "information_loss",
+        "spoken_written_register"
+      ],
+      "action": "For Greek NT words, add the Aramaic/Syriac proxy where available, with confidence. Do not present the bridge as the words Jesus spoke."
+    },
+    {
+      "step": 7,
+      "name": "Context web",
+      "channels": [
+        "cross_references",
+        "book_cross_refs",
+        "topical_index",
+        "characters",
+        "places_gis",
+        "book_context",
+        "genre_tags",
+        "historical_timeline"
+      ],
+      "action": "Add cross-references, topics, characters, places, genre, and book context. Separate text from background."
+    },
+    {
+      "step": 8,
+      "name": "Recall",
+      "channels": [
+        "sefirot",
+        "notes_annotations"
+      ],
+      "action": "Search Levi's notebook for prior notes and personal cross-references. Retrace the engram path and state what is already settled, what is still a question, and what has changed."
+    },
+    {
+      "step": 9,
+      "name": "Interpretation",
+      "channels": [
+        "scholar_commentary",
+        "jewish_interpretation",
+        "reception_history",
+        "systematic_theology",
+        "application_sermon"
+      ],
+      "action": "Add commentary and reception only after the text layer. Label the interpreter, era, and tradition. Keep application distinct from exegesis."
+    },
+    {
+      "step": 10,
+      "name": "Synthesize",
+      "channels": [
+        "all"
+      ],
+      "action": "Answer in layers: what the text says; what the original languages add; what the witnesses show; what context suggests; what Levi has already learned; what interpreters have said; what is uncertain. Cite channel + source."
+    }
+  ],
+  "source_registry": [
+    {
+      "id": "scrollmapper",
+      "name": "Scrollmapper Bible Databases",
+      "kind": "translations",
+      "license": "Public domain (check individual translation)",
+      "status": "bundled",
+      "path": "data/src/scrollmapper",
+      "notes": "KJV, ASV, NHEB, YLT, Darby, BBE, Webster, Geneva 1599, Vulgate."
+    },
+    {
+      "id": "stepbible",
+      "name": "STEPBible TAHOT/TAGNT + TBESH/TBESG/TIPNR/TFLSJ",
+      "kind": "original_language / lexicon / names",
+      "license": "CC BY 4.0",
+      "status": "bundled",
+      "path": "data/src/stepbible",
+      "notes": "Hebrew/Greek tokens, morphology, glosses, brief lexicons, proper names, LSJ extract."
+    },
+    {
+      "id": "openbible_xref",
+      "name": "OpenBible cross references",
+      "kind": "cross_reference",
+      "license": "CC BY",
+      "status": "bundled",
+      "path": "data/src/xrefs/cross_references.txt",
+      "notes": "256,649 links with votes."
+    },
+    {
+      "id": "lxx",
+      "name": "Septuagint (Rahlfs 1935)",
+      "kind": "ancient_version",
+      "license": "CC BY-NC-SA 4.0",
+      "status": "bundled",
+      "path": "data/src/lxx/LXX1.SQLite3",
+      "notes": "Non-commercial license; Psalm numbering offset implemented."
+    },
+    {
+      "id": "sdbh",
+      "name": "Semantics of Biblical Hebrew/Greek (SDBH/SDBG)",
+      "kind": "semantic_domains",
+      "license": "CC BY-SA 4.0",
+      "status": "bundled",
+      "path": "data/sdbh",
+      "notes": "25,129 domain links."
+    },
+    {
+      "id": "sahd",
+      "name": "Semantics of Ancient Hebrew Database",
+      "kind": "cultural / semantic",
+      "license": "CC BY 4.0",
+      "status": "bundled",
+      "path": "data/sahd",
+      "notes": "Cultural and semantic tags."
+    },
+    {
+      "id": "openscriptures_strongs",
+      "name": "Open Scriptures Strong's dictionaries",
+      "kind": "lexicon",
+      "license": "Public domain",
+      "status": "bundled",
+      "path": "data/strongs",
+      "notes": "Hebrew and Greek Strong's entries."
+    },
+    {
+      "id": "nave",
+      "name": "Nave's Topical Bible",
+      "kind": "topical",
+      "license": "Public domain",
+      "status": "bundled",
+      "path": "data/src/commentary/nave-entries.jsonl",
+      "notes": "327,010 links."
+    },
+    {
+      "id": "torrey",
+      "name": "Torrey's Topical Textbook",
+      "kind": "topical",
+      "license": "Public domain",
+      "status": "bundled",
+      "path": "data/src/commentary/torrey-entries.jsonl",
+      "notes": "46,702 links."
+    },
+    {
+      "id": "calvin",
+      "name": "John Calvin Commentaries",
+      "kind": "commentary",
+      "license": "Public domain",
+      "status": "bundled",
+      "path": "data/src/commentary/pillar/c/calvin",
+      "notes": "13,106 entries."
+    },
+    {
+      "id": "fbmeyer",
+      "name": "F. B. Meyer, Through the Bible Day by Day",
+      "kind": "commentary",
+      "license": "Public domain",
+      "status": "bundled",
+      "path": "data/src/commentary/pillar/c/fbmeyer",
+      "notes": "1,940 entries."
+    },
+    {
+      "id": "aramaic_root_atlas",
+      "name": "Aramaic Root Atlas — Peshitta, Targums, cognates",
+      "kind": "ancient_version / cognates",
+      "license": "Apache 2.0",
+      "status": "bundled",
+      "path": "data/src/aramaic",
+      "notes": "Peshitta OT/NT, Targum Onkelos/Jonathan/Writings, 1,642 cognate roots."
+    },
+    {
+      "id": "sefaria",
+      "name": "Sefaria API (Rashi, Ibn Ezra, Ramban, Targum)",
+      "kind": "commentary / ancient_version",
+      "license": "CC BY / public domain (varies by text)",
+      "status": "on-demand",
+      "path": "network + local cache",
+      "notes": "Fetch one verse/chapter at a time; cached in SQLite. Respect terms and rate limits."
+    },
+    {
+      "id": "local",
+      "name": "Local curation / engine",
+      "kind": "metadata",
+      "license": "Project-local",
+      "status": "bundled",
+      "path": "levi_engine",
+      "notes": "Book context, language events, purpose overrides, Aramaic bridge, schema, queries, the Sefirot notebook graph, and the Markdown study-thread scanner."
+    },
+    {
+      "id": "missing_commentary",
+      "name": "Matthew Henry / JFB / Clarke / Patristics",
+      "kind": "commentary",
+      "license": "Public domain (mostly)",
+      "status": "not sourced",
+      "path": "",
+      "notes": "Not yet bundled. Public-domain sources exist but need clean structured files."
+    },
+    {
+      "id": "missing_lexicons",
+      "name": "BDB / HALOT / BDAG / TDNT / NIDOTTE",
+      "kind": "lexicon",
+      "license": "Copyrighted",
+      "status": "not sourced",
+      "path": "",
+      "notes": "Not bundled for licensing reasons. LSJ extract and TBESH/TBESG are the current public-domain-ish substitutes."
+    },
+    {
+      "id": "missing_syntax",
+      "name": "Hebrew/Greek syntax trees",
+      "kind": "syntax",
+      "license": "Varies",
+      "status": "not sourced",
+      "path": "",
+      "notes": "No parser/treebank installed. Clause-level chunks are the placeholder."
+    },
+    {
+      "id": "missing_ane",
+      "name": "ANE corpus / archaeology / GIS",
+      "kind": "background",
+      "license": "Varies",
+      "status": "not sourced",
+      "path": "",
+      "notes": "Book context, SAHD, and commentary only."
+    }
+  ],
+  "known_gaps": [
+    "Eight NT verses have no TAGNT token row (2Cor 13:13–14; John 7:53; Phil 1:16–17; Rom 16:25–27). They are translation-only and flagged in verses.lang_note.",
+    "KJV word-level alignment to Hebrew/Greek is not automatic; alignment is exact at verse level and token-level within the original languages.",
+    "The Aramaic bridge is a labeled scholarly proxy, not a manuscript or a claim about Jesus' exact words.",
+    "LXX versification is corrected for Psalms but not fully normalized for every book; Vulgate and local Hebrew numbering also need a crosswalk.",
+    "Textual apparatus is STEPBible-level, not a full BHS/NA28 apparatus with all witnesses.",
+    "No syntax trees, clause parser, semantic vector search, or full ANE/archaeology/GIS layer yet.",
+    "No Matthew Henry, JFB, Clarke, Patristic, or modern critical commentary bundled; Sefaria is on-demand.",
+    "Character/place classification from TIPNR is heuristic and still contains some group/place noise.",
+    "Peshitta NT has 7,440 verses and Peshitta OT 23,072; coverage is broad but not identical to the KJV spine.",
+    "HTTP API is unauthenticated and should stay bound to localhost unless fronted by auth.",
+    "License care is required: LXX is CC BY-NC-SA; SDBH is CC BY-SA; STEPBible is CC BY; Sefaria text licenses vary.",
+    "The database is a 607 MB SQLite file; it is untracked and should be backed up separately, not committed.",
+    "Sefirot is a working verse-first study graph, not a finished knowledge base. Eight starter notes and eight generated studies are examples; meaningful recall depends on Levi adding and refining personal work.",
+    "Sefirot has no visual graph editor or embeddings yet. It uses SQLite FTS5, explicit notebook anchors and Layer 2 links, `sefirot_ref_index`, and the public Bible `cross_refs` table; semantic recall would be a later augmentation.",
+    "Sefirot study scanning is a manual sync over `data/studies/`. It extracts explicit citations only, treats each `##` heading as one storage chunk, and keeps `###` inside that chunk; unusual or implicit references can be missed.",
+    "The mesh follows the verse text, anchored or linked memories, and Bible cross-references. Section and thread names are deliberately not used as matching keys; a renamed section does not change the verse signal."
+  ],
+  "counts": {
+    "channels": 97,
+    "implemented": 42,
+    "partial": 38,
+    "on_demand": 1,
+    "ideal_only": 16
+  }
+}
