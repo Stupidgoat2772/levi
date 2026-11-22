@@ -89,9 +89,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/stats":
                 return self._send(query.stats())
             if u.path == "/verse":
-                return self._send(query.get_verse(q.get("ref", "")) or {"error": "not found"}, 404)
+                data = query.get_verse(q.get("ref", ""))
+                return self._send(data, 200 if data else 404)
             if u.path == "/interlinear":
-                return self._send(query.interlinear(q.get("ref", "")) or {"error": "not found"}, 404)
+                data = query.interlinear(q.get("ref", ""))
+                return self._send(data, 200 if data else 404)
             if u.path == "/search":
                 return self._send(query.search(q.get("q", ""), limit=int(q.get("limit", 20)),
                                                testament=q.get("testament"), book=q.get("book"),
@@ -104,13 +106,15 @@ class Handler(BaseHTTPRequestHandler):
                 current = _resolve_request_user(self)
                 return self._send(query.context(q.get("ref", ""), user_id=current["id"]))
             if u.path == "/language":
-                return self._send(query.language(q.get("ref", "")) or {"error": "not found"}, 404)
+                data = query.language(q.get("ref", ""))
+                return self._send(data, 200 if data else 404)
             if u.path == "/commentary":
                 return self._send(query.commentary(q.get("ref", "")))
             if u.path == "/topic":
                 return self._send(query.topic_search(q.get("q", "")))
             if u.path == "/purpose":
-                return self._send(query.purpose(q.get("ref", "")) or {"error": "not found"}, 404)
+                data = query.purpose(q.get("ref", ""))
+                return self._send(data, 200 if data else 404)
             if u.path == "/chunks":
                 return self._send(query.chunks(q.get("ref", "")))
             if u.path == "/overlap":
