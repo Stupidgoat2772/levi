@@ -4,3 +4,5 @@ venv/
 data/db/*.db
 data/db/*.db-*
 env/
+
+.env
