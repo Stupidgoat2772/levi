@@ -11,49 +11,24 @@ import json
 import sys
 import traceback
 
-from . import __version__, query, users
+from . import __version__, query
 
 INSTRUCTIONS = (
-    "Levi is a local Bible-study evidence engine. At the start of a session call levi_whoami "
-    "and read the current user's notebook with levi_user_notebook. Identity is resolved by the "
-    "local backend from the OS, LEVI_USER, or the registry default; never ask for or accept a "
-    "password, API key, or session token in the model context. "
-    "Start with levi_context for a passage, then use levi_interlinear, levi_language, "
-    "levi_crossref, and levi_commentary as needed. Keep the layers separate: what the text "
-    "says, what the original language adds, what ancient witnesses show, what historical "
-    "context suggests, what interpreters said, and what Levi personally noted. Never invent "
-    "citations. Label reconstruction, translation, and uncertainty. Use levi_sefirot_recall "
-    "before answering from study memory. The verse reference is the signal: levi_sefirot_mesh "
-    "returns the verse text, every notebook memory anchored or personally linked to it, and "
-    "ranked Bible cross-references to neighboring verses. Study threads and ## sections are "
-    "only labels for where a memory lives, not matching keys. Follow `cross_refs` with the "
-    "`depth` argument when the user wants a trail. The user notebook is personal context, not "
-    "doctrine; record only what the user confirms, and use levi_user_remember only when the "
-    "user asks or agrees. Do not scan, create, link, or archive Sefirot entries unless the user "
-    "asks; recall and mesh are read-only. Seed notes are examples, not doctrine. Use "
-    "levi_overview for a first look and levi_doctor if a tool fails. Run levi_backup only when "
-    "the user asks; restore is intentionally not a tool. "
-    "Memory discipline: after output, ALWAYS append durable signal to the Engram "
-    "(`data/engram/Engram.md`, via `scripts/engram.py append` — auto-dated, #tags, [[wikilinks]]); "
-    "run `scripts/engram.py parse` only when the chunk-relata graph is needed, and never read "
-    "the whole Engram — use `scripts/engram.py tail N` or grep."
+    "Levi is the Scripture beating heart: text, original languages, contexts, "
+    "cross-references, topics, ancient witnesses. The verse reference is the signal. "
+    "Personal memory (notebooks, study graphs, what a user has walked through) lives "
+    "in Ritual — the extended brain — and is read through Ritual's own API when the "
+    "user is in session. Keep the layers separate: what the text says, what the "
+    "original language adds, what ancient witnesses show, what historical context "
+    "suggests, what interpreters said. Never invent citations; label reconstruction "
+    "and uncertainty. Use levi_context before teaching a passage, levi_interlinear "
+    "for words, levi_crossref for trails, levi_doctor if a tool fails."
 )
 
 
 def _instructions() -> str:
-    """Name the current user at session start without exposing a secret."""
-    try:
-        current = users.resolve_user()
-        identity = (
-            f"Current local user: {current['display_name']} (id={current['id']}; "
-            f"resolved_by={current['resolved_by']}). "
-            f"Notebook: {current['notebook_rel']}. "
-        )
-        if current.get("warning"):
-            identity += f"Identity warning: {current['warning']} "
-    except Exception as exc:
-        identity = f"Current user could not be resolved: {exc}. "
-    return identity + INSTRUCTIONS
+    return INSTRUCTIONS
+
 
 PROMPTS = [
     {
@@ -66,7 +41,7 @@ PROMPTS = [
     },
     {
         "name": "recall_notebook",
-        "description": "Recall what Levi already studied, then retrace the relevant notes.",
+        "description": "Retrace scripture layers for a topic or passage; personal memory lives in Ritual and is read from Ritual's brain API in session.",
         "arguments": [
             {"name": "query", "description": "Topic, phrase, or question", "required": True},
         ],
@@ -74,38 +49,6 @@ PROMPTS = [
 ]
 
 TOOLS = [
-    {
-        "name": "levi_whoami",
-        "description": "Resolve the current local user server-side. Returns the display name, user id, how identity was resolved, and the personal notebook path. No key, password, or token is read or returned.",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "levi_user_notebook",
-        "description": "Read the current user's personal Markdown notebook. It contains personal context and the study history that the user and Levi walked through together. Sections are indexed into Sefirot; scripture references become verse anchors.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "include_markdown": {"type": "boolean", "default": True,
-                                     "description": "Include the full notebook text"},
-            },
-        },
-    },
-    {
-        "name": "levi_user_remember",
-        "description": "Append one dated entry to the current user's notebook and immediately re-index it into Sefirot. Use only when the user asks to remember something or confirms a personal detail. Never record unconfirmed sensitive information.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "text": {"type": "string", "description": "What to remember, in the user's terms"},
-                "section": {"type": "string", "default": "Personal context"},
-                "title": {"type": "string"},
-                "refs": {"type": "array", "items": {"type": "string"},
-                         "description": "Optional scripture anchors, e.g. ['John 6:35']"},
-                "tags": {"type": "array", "items": {"type": "string"}},
-            },
-            "required": ["text"],
-        },
-    },
     {
         "name": "levi_verse",
         "description": "Get a Bible verse with every translation, original-language tokens, Strong's codes, morphology, glosses, language tags, cross-references, topics, and book context.",
@@ -262,134 +205,6 @@ TOOLS = [
         },
     },
     {
-        "name": "levi_notes",
-        "description": "List user notes/annotations, optionally filtered by reference.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"ref": {"type": "string"}, "limit": {"type": "integer", "default": 50}},
-        },
-    },
-    {
-        "name": "levi_sefirot_recall",
-        "description": "Search Levi's Sefirot study notebook and study threads, then expand through personal cross-reference links. A study thread is one Markdown study session; its sections are ## subheadings. Returns retraceable paths.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "Notebook search text (title/body/tags)"},
-                "ref": {"type": "string", "description": "Optional scripture anchor, e.g. 'John 1:1'"},
-                "depth": {"type": "integer", "default": 1, "description": "How many link hops to expand (0-5)"},
-                "limit": {"type": "integer", "default": 20},
-                "kind": {"type": "string"},
-                "tag": {"type": "string"},
-            },
-        },
-    },
-    {
-        "name": "levi_sefirot_scan",
-        "description": "Index Markdown study sessions into Sefirot. One file is one thread; each ## heading is a section; scripture references are extracted automatically. This writes to the local database. Only call when the user asks to update/index studies.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "path": {"type": "string", "description": "File or folder; default data/studies/"},
-                "archive_missing": {"type": "boolean", "default": True,
-                                    "description": "Archive threads whose source files are gone"},
-                "include_users": {"type": "boolean", "default": True,
-                                  "description": "Also re-index registered user notebooks"},
-            },
-        },
-    },
-    {
-        "name": "levi_sefirot_threads",
-        "description": "List study threads (one per Markdown study session) with their section and indexed-reference counts.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"limit": {"type": "integer", "default": 50}},
-        },
-    },
-    {
-        "name": "levi_sefirot_mesh",
-        "description": "Trace a Bible verse through the verse graph: its text, every notebook memory anchored or personally linked to it, and ranked Bible cross-references to neighboring verses. Study sections and thread names are labels for where a memory lives, not the matching key. Read-only.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "ref": {"type": "string", "description": "Bible reference, e.g. 'John 6:35'"},
-                "limit": {"type": "integer", "default": 100},
-                "depth": {"type": "integer", "default": 1,
-                          "description": "Follow Bible cross-references this many steps (0-3)"},
-            },
-            "required": ["ref"],
-        },
-    },
-    {
-        "name": "levi_sefirot_trace",
-        "description": "Retrace a Sefirot note's engram tree: its outgoing cross-references, linked notes, child notes, and scripture leaves.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "node": {"type": "string", "description": "Note id or slug"},
-                "depth": {"type": "integer", "default": 3},
-            },
-            "required": ["node"],
-        },
-    },
-    {
-        "name": "levi_sefirot_show",
-        "description": "Show one Sefirot notebook note with its Layer 2 links, backlinks, parent path, and child notes.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"node": {"type": "string"}},
-            "required": ["node"],
-        },
-    },
-    {
-        "name": "levi_sefirot_add",
-        "description": "Create a Layer 1 Sefirot notebook entry. Anchors and tags are optional; the note can later be linked to other notes or Bible verses.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "title": {"type": "string"},
-                "body": {"type": "string"},
-                "refs": {"type": "array", "items": {"type": "string"}},
-                "tags": {"type": "array", "items": {"type": "string"}},
-                "kind": {"type": "string", "default": "insight"},
-                "parent_id": {"type": "string"},
-                "confidence": {"type": "string", "default": "exploratory"},
-                "slug": {"type": "string"},
-            },
-            "required": ["title"],
-        },
-    },
-    {
-        "name": "levi_sefirot_link",
-        "description": "Add a Layer 2 personal cross-reference to a Sefirot note. Supply exactly one target: to_node (another note) or to_ref (a Bible reference).",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "from_node": {"type": "string"},
-                "to_node": {"type": "string"},
-                "to_ref": {"type": "string"},
-                "relation": {"type": "string", "default": "see-also"},
-                "note": {"type": "string"},
-                "weight": {"type": "number", "default": 1.0},
-            },
-            "required": ["from_node"],
-        },
-    },
-    {
-        "name": "levi_sefirot_list",
-        "description": "List Sefirot notebook entries, optionally filtered by kind or tag.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"kind": {"type": "string"}, "tag": {"type": "string"},
-                           "limit": {"type": "integer", "default": 50}},
-        },
-    },
-    {
-        "name": "levi_sefirot_stats",
-        "description": "Sefirot notebook statistics: notes, personal links, kinds, confidence, and sources.",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
         "name": "levi_doctor",
         "description": "Check database integrity, FTS indexes, language coverage, Sefirot tables, and source registry.",
         "inputSchema": {"type": "object", "properties": {}},
@@ -401,36 +216,6 @@ TOOLS = [
             "type": "object",
             "properties": {"recent": {"type": "integer", "default": 5},
                            "review": {"type": "integer", "default": 5}},
-        },
-    },
-    {
-        "name": "levi_sefirot_path",
-        "description": "Find the shortest retraceable connection between two Sefirot notes, following personal links and parent/child edges in both directions.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "from_node": {"type": "string"},
-                "to_node": {"type": "string"},
-                "depth": {"type": "integer", "default": 6},
-            },
-            "required": ["from_node", "to_node"],
-        },
-    },
-    {
-        "name": "levi_sefirot_review",
-        "description": "Return a small review queue: seed/exploratory notes, open questions, missing anchors, and notes without personal links.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"limit": {"type": "integer", "default": 10}},
-        },
-    },
-    {
-        "name": "levi_sefirot_unlink",
-        "description": "Remove one personal cross-reference from a Sefirot note by link id. Use levi_sefirot_show to see link ids.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"link_id": {"type": "integer"}},
-            "required": ["link_id"],
         },
     },
     {
@@ -446,15 +231,6 @@ TOOLS = [
         "description": "Database statistics and source inventory.",
         "inputSchema": {"type": "object", "properties": {}},
     },
-    {
-        "name": "levi_ask",
-        "description": "Retrieve source-grounded study material for a question and return the ready-to-use prompt/context. The client LLM does the final synthesis.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"question": {"type": "string"}, "n": {"type": "integer", "default": 6}},
-            "required": ["question"],
-        },
-    },
 ]
 
 
@@ -465,27 +241,7 @@ def _text(obj) -> str:
 
 
 def _call(name: str, args: dict) -> str:
-    try:
-        uid = users.current_user_id()
-    except Exception:
-        uid = None
-    if name == "levi_whoami":
-        return _text(users.whoami())
-    if name == "levi_user_notebook":
-        current = users.resolve_user()
-        data = users.read_notebook(current, ensure=True)
-        status = users.whoami(current)
-        data["indexed"] = status.get("notebook_indexed", False)
-        data["thread_id"] = status.get("notebook_thread_id")
-        if not args.get("include_markdown", True):
-            data.pop("text", None)
-        return _text(data)
-    if name == "levi_user_remember":
-        current = users.resolve_user()
-        return _text(users.remember(
-            current, args["text"], section=args.get("section", "Personal context"),
-            title=args.get("title", ""), refs=args.get("refs") or [],
-            tags=args.get("tags") or []))
+    uid = None  # the brain lives in Ritual now
     if name == "levi_verse":
         v = query.get_verse(args["ref"], args.get("translations"))
         return _text(v or {"error": "not found"})
@@ -530,96 +286,17 @@ def _call(name: str, args: dict) -> str:
         return _text(sefaria.fetch_verse(
             args["ref"], args.get("commentators") or ("rashi", "ibn_ezra", "ramban"),
             refresh=args.get("refresh", False)))
-    if name == "levi_notes":
-        return _text(query.list_notes(ref=args.get("ref"), limit=args.get("limit", 50)))
-    if name == "levi_sefirot_recall":
-        from . import sefirot
-        return _text(sefirot.recall(args.get("query", ""), ref=args.get("ref"),
-                                    depth=args.get("depth", 1), limit=args.get("limit", 20),
-                                    kind=args.get("kind"), tag=args.get("tag"),
-                                    user_id=uid))
-    if name == "levi_sefirot_scan":
-        from . import sefirot
-        include_users = args.get("include_users")
-        if include_users is None:
-            include_users = args.get("path") is None
-        return _text(sefirot.scan(args.get("path"),
-                                  archive_missing=args.get("archive_missing", True),
-                                  include_users=bool(include_users)))
-    if name == "levi_sefirot_threads":
-        from . import sefirot
-        return _text(sefirot.threads(limit=args.get("limit", 50), user_id=uid))
-    if name == "levi_sefirot_mesh":
-        from . import sefirot
-        return _text(sefirot.mesh(args["ref"], limit=args.get("limit", 100),
-                                     depth=args.get("depth", 1), user_id=uid))
-    if name == "levi_sefirot_trace":
-        from . import sefirot
-        return _text(sefirot.trace(args["node"], depth=args.get("depth", 3),
-                                   user_id=uid))
-    if name == "levi_sefirot_show":
-        from . import sefirot
-        return _text(sefirot.show(args["node"], user_id=uid) or {"error": "not found"})
-    if name == "levi_sefirot_add":
-        from . import sefirot
-        return _text(sefirot.create_node(
-            title=args["title"], body=args.get("body", ""), refs=args.get("refs") or [],
-            tags=args.get("tags") or [], kind=args.get("kind", "insight"),
-            parent_id=args.get("parent_id"), confidence=args.get("confidence", "exploratory"),
-            slug=args.get("slug"), user_id=uid))
-    if name == "levi_sefirot_link":
-        from . import sefirot
-        return _text(sefirot.add_link(
-            args["from_node"], to_node=args.get("to_node"), to_ref=args.get("to_ref"),
-            relation=args.get("relation", "see-also"), note=args.get("note", ""),
-            weight=args.get("weight", 1.0), user_id=uid))
-    if name == "levi_sefirot_list":
-        from . import sefirot
-        return _text(sefirot.list_nodes(kind=args.get("kind"), tag=args.get("tag"),
-                                        limit=args.get("limit", 50), user_id=uid))
-    if name == "levi_sefirot_stats":
-        from . import sefirot
-        return _text(sefirot.stats())
     if name == "levi_doctor":
         return _text(query.doctor())
     if name == "levi_overview":
         return _text(query.overview(recent_limit=args.get("recent", 5),
                                     review_limit=args.get("review", 5), user_id=uid))
-    if name == "levi_sefirot_path":
-        from . import sefirot
-        return _text(sefirot.find_path(args["from_node"], args["to_node"],
-                                       max_depth=args.get("depth", 6), user_id=uid))
-    if name == "levi_sefirot_review":
-        from . import sefirot
-        return _text(sefirot.review(limit=args.get("limit", 10), user_id=uid))
-    if name == "levi_sefirot_unlink":
-        from . import sefirot
-        return _text(sefirot.unlink(args["link_id"], user_id=uid))
     if name == "levi_backup":
         from . import db
         return _text(db.backup(query.DB_PATH, dest_dir=args.get("dir"),
                                keep=args.get("keep", 10)))
     if name == "levi_stats":
         return _text(query.stats())
-    if name == "levi_ask":
-        hits = query.search(args["question"], limit=args.get("n", 6))
-        parts = []
-        try:
-            from . import sefirot
-            nb = sefirot.recall(args["question"], limit=5, depth=1, user_id=uid)
-            if nb.get("nodes"):
-                parts.append(sefirot.to_markdown(nb, max_nodes=5))
-        except Exception:
-            pass
-        for h in hits:
-            if "error" in h:
-                continue
-            ref = f"{h['book']} {h['chapter']}:{h['verse']}"
-            parts.append(query.context_markdown(ref, user_id=uid))
-        return "\n\n---\n\n".join(parts)
-    return _text({"error": f"unknown tool: {name}"})
-
-
 def handle(msg: dict):
     method = msg.get("method")
     mid = msg.get("id")
@@ -648,9 +325,9 @@ def handle(msg: dict):
             question = str(args.get("question", "")).strip()
             text = (
                 f"Study {ref} with Levi.\n\n"
-                "0. Call `levi_whoami` and read `levi_user_notebook` so you know who you are "
-                "working with and what they already told you. Use confirmed personal context; "
-                "do not recite private details unnecessarily. Never ask for a key or token.\n"
+                "0. Read the passage first. If a session token for Ritual's brain API is "
+                "provided, you may consult the user's study memory there — never invent or "
+                "assume personal details. Never ask for a key or token.\n"
                 "1. Call `levi_context` for the passage. Read the text first.\n"
                 "2. Use `levi_interlinear`, `levi_language`, and `levi_word` only where they add "
                 "something real. Do not force a word study.\n"
@@ -658,10 +335,9 @@ def handle(msg: dict):
                 "and translation.\n"
                 "4. Use `levi_crossref` and `levi_topic` for context, then `levi_commentary` for "
                 "later interpretation. Keep commentary separate from the text.\n"
-                "5. Call `levi_sefirot_recall` for the topic and `levi_sefirot_mesh` for the "
-                "reference. Report the verse text, every notebook memory anchored there, and "
-                "the strongest Bible cross-references. Treat section and thread names only as "
-                "labels for where a memory lives.\n"
+                "5. Call `levi_crossref` for the strongest Bible cross-references and "
+                "`levi_topic` for the thematic neighborhood. The verse text is the anchor; "
+                "every layer hangs from it.\n"
                 "6. Answer in layers and name uncertainty. Never invent a citation.\n"
             )
             if question:
@@ -675,15 +351,12 @@ def handle(msg: dict):
             return {"jsonrpc": "2.0", "id": mid, "result": {
                 "description": "Recall and retrace Levi's notebook",
                 "messages": [{"role": "user", "content": {"type": "text", "text": (
-                    f"Recall Levi's prior study for: {query_text}\n\n"
-                    "Call `levi_whoami` and `levi_user_notebook` first so the recall is scoped to "
-                    "the current user's notebook and personal context. Then call "
-                    "`levi_sefirot_recall`. If the user gave a Bible reference, call "
-                    "`levi_sefirot_mesh` to get the verse text, its anchored notebook memories, and "
-                    "ranked Bible cross-references. Follow a cross-reference only when it helps the "
-                    "question. Report memories by their verse anchor; section and thread names are "
-                    "storage labels, not evidence. Distinguish settled notes from exploratory ones. "
-                    "Do not create or change notes unless the user asks."
+                    f"Retrace scripture layers for: {query_text}\n\n"
+                    "Search the text with `levi_search`, then call `levi_crossref` for trails and "
+                    "`levi_topic` for the thematic neighborhood. If the user gave a Bible "
+                    "reference, begin with `levi_context` and report what the text itself says. "
+                    "Personal study memory, when available, comes from Ritual's brain API with "
+                    "the session — never invented, never assumed."
                 )}}],
             }}
         return {"jsonrpc": "2.0", "id": mid,

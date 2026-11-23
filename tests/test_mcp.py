@@ -12,8 +12,8 @@ class McpTests(unittest.TestCase):
         body = result["result"]
         self.assertIn("instructions", body)
         self.assertIn("Never invent citations", body["instructions"])
-        self.assertIn("Current local user", body["instructions"])
-        self.assertIn("levi_whoami", body["instructions"])
+        self.assertIn("Scripture beating heart", body["instructions"])
+        self.assertIn("levi_context", body["instructions"])
         self.assertIn("prompts", body["capabilities"])
         self.assertIn("tools", body["capabilities"])
 
@@ -22,17 +22,11 @@ class McpTests(unittest.TestCase):
         names = {t["name"] for t in tools["result"]["tools"]}
         self.assertEqual(len(names), len(tools["result"]["tools"]))
         self.assertIn("levi_overview", names)
-        self.assertIn("levi_sefirot_path", names)
-        self.assertIn("levi_sefirot_review", names)
-        self.assertIn("levi_sefirot_unlink", names)
         self.assertIn("levi_backup", names)
-        self.assertIn("levi_sefirot_scan", names)
-        self.assertIn("levi_sefirot_threads", names)
-        self.assertIn("levi_sefirot_mesh", names)
-        self.assertIn("levi_whoami", names)
-        self.assertIn("levi_user_notebook", names)
-        self.assertIn("levi_user_remember", names)
-        self.assertEqual(len(names), 37)
+        self.assertIn("levi_verse", names)
+        self.assertIn("levi_interlinear", names)
+        self.assertIn("levi_search", names)
+        self.assertEqual(len(names), 19)
         context_tool = next(t for t in tools["result"]["tools"] if t["name"] == "levi_context")
         self.assertIn("format", context_tool["inputSchema"]["properties"])
         prompts = mcp.handle({"jsonrpc": "2.0", "id": 3, "method": "prompts/list"})
@@ -48,7 +42,7 @@ class McpTests(unittest.TestCase):
         text = result["result"]["messages"][0]["content"]["text"]
         self.assertIn("John 1:1", text)
         self.assertIn("levi_context", text)
-        self.assertIn("levi_sefirot_recall", text)
+        self.assertIn("Read the passage first", text)
         self.assertIn("Never invent a citation", text)
 
     def test_unknown_prompt_is_a_clear_error(self):

@@ -431,17 +431,6 @@ def search_word(query: str, limit: int = 50) -> list[dict]:
 
 # ── Context bundle for LLM ───────────────────────────────────────────
 
-def _sefirot_for_verse(vid: str, depth: int = 1, limit: int = 5,
-                       user_id: str | None = None) -> dict:
-    """Lazy bridge so query.py does not depend on the notebook at import time."""
-    try:
-        from . import sefirot
-        return sefirot.for_verse(vid, depth=depth, limit=limit, user_id=user_id)
-    except Exception:
-        # A newly created / older DB may not have the Sefirot tables yet.
-        return {"nodes": [], "edges": [], "paths": [], "count": 0}
-
-
 def context(ref: str, limit_xref: int = 15, commentary_limit: int = 6,
             sefirot_limit: int = 5, user_id: str | None = None) -> dict:
     v = get_verse(ref)
@@ -451,8 +440,6 @@ def context(ref: str, limit_xref: int = 15, commentary_limit: int = 6,
     v["commentary"] = commentary(ref, limit=commentary_limit)
     v["topics"] = v.get("topics", [])[:20]
     v["book_context"] = v.get("book_context") or {}
-    v["sefirot"] = _sefirot_for_verse(v["id"], depth=1, limit=sefirot_limit,
-                                      user_id=user_id)
     return v
 
 
@@ -542,25 +529,6 @@ def context_markdown(ref: str, full: bool = False, user_id: str | None = None) -
             out.append(f"- {x.get('book','')} {x.get('chapter','')}:{x.get('verse','')} "
                        f"(votes {x.get('votes',0)}) — {(x.get('kjv_text') or '')[:220]}")
         out.append("")
-    sf = v.get("sefirot") or {}
-    if sf.get("nodes"):
-        out.append("## Sefirot — Levi's notebook")
-        for n in sf["nodes"][:8]:
-            refs = ", ".join(n.get("ref_labels") or [])
-            line = f"- **#{n['id']} {n['title']}** ({n.get('kind','')}, {n.get('confidence','')})"
-            if n.get("thread") and n["thread"].get("id") != n["id"]:
-                line += f" — in **{n['thread']['title']}**"
-            if refs:
-                line += f" — {refs}"
-            out.append(line)
-            if n.get("body"):
-                out.append(f"  {n['body'][:500]}")
-            for link in (n.get("links") or [])[:6]:
-                target = link.get("target_label") or link.get("to_ref_label") or ""
-                note = (link.get("note") or "").strip()
-                extra = f" — {note[:160]}" if note else ""
-                out.append(f"  - {link.get('relation','see-also')} → {target}{extra}")
-        out.append("")
     tp = v.get("topics") or []
     if tp:
         out.append("## Topical index")
@@ -611,53 +579,31 @@ def overview(recent_limit: int = 5, review_limit: int = 5,
             "next": ["bin/levi build --reset", "bin/levi doctor"],
         }
     s = stats()
-    try:
-        from . import users
-        current = users.whoami(users.resolve_user(explicit=user_id, strict=bool(user_id)))
-        uid = current["id"]
-    except Exception as exc:
-        current = {"ok": False, "error": str(exc)}
-        uid = user_id
+    uid = None
+    current = {"id": None, "note": "personal brain lives in Ritual now"}
     try:
         health = doctor()
     except Exception as exc:
         health = {"ok": False, "summary": f"health check failed: {exc}", "checks": []}
-    try:
-        from . import sefirot
-        notebook = sefirot.stats()
-        recent = sefirot.list_nodes(limit=recent_limit, user_id=uid)
-        recent_threads = sefirot.threads(limit=recent_limit, user_id=uid)["threads"]
-        review_queue = sefirot.review(limit=review_limit, user_id=uid)
-    except Exception as exc:
-        notebook = {"error": str(exc)}
-        recent = []
-        recent_threads = []
-        review_queue = {"notes": [], "count": 0, "error": str(exc)}
+    notebook = {"note": "the brain lives in Ritual"}
+    recent = []
+    recent_threads = []
+    review_queue = {"notes": [], "count": 0, "note": "the brain lives in Ritual"}
     counts = {k: s.get(k, 0) for k in (
         "verses", "words", "translations", "cross_refs", "commentary",
-        "ancient_versions", "sefirot_nodes", "sefirot_links",
-        "sefirot_threads", "sefirot_sections", "sefirot_refs",
-        "sefirot_user_notebooks", "sefirot_user_notes",
+        "ancient_versions",
     )}
     return {
         "ok": bool(health.get("ok")),
         "name": "Levi Monster",
-        "tagline": "Text first. Layers stay separate. Levi's own study memory stays traceable.",
+        "tagline": "The Scripture beating heart. The brain lives in Ritual.",
         "user": current,
         "database": {"path": str(DB_PATH), "size_mb": s.get("size_mb", 0)},
         "counts": counts,
         "health": health,
-        "sefirot": notebook,
-        "recent_sefirot": recent,
-        "recent_threads": recent_threads,
-        "review": review_queue,
-        "recent_notes": list_notes(limit=recent_limit),
         "next": [
-            "bin/levi whoami",
             "bin/levi context \"John 1:1\"",
-            "bin/levi sefirot scan",
-            "bin/levi sefirot mesh \"John 6:35\"",
-            "bin/levi sefirot review",
+            "bin/levi interlinear \"John 3:16\"",
             "bin/levi backup",
         ],
     }
@@ -698,8 +644,6 @@ def doctor() -> dict:
         add("language_coverage", missing <= 10, f"{missing} translation-only verses", "warn")
     except Exception as exc:
         add("language_coverage", False, f"query failed: {exc}", "warn")
-    add("sefirot_notes", s.get("sefirot_nodes", 0) > 0,
-        f"{s.get('sefirot_nodes',0):,} notes", "warn")
     add("sefirot_links", s.get("sefirot_links", 0) > 0,
         f"{s.get('sefirot_links',0):,} personal links", "warn")
     add("sefirot_fts", s.get("sefirot_fts", 0) == s.get("sefirot_nodes", 0),
