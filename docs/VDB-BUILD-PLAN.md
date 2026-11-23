@@ -23,6 +23,7 @@ network laid on top — so you can *see* what a chunk means and how it connects.
 | D4 | **Precision** | fp32 now (~95 MB) → quantize later if client-pack needs it | int8/bf16 from day one |
 | D5 | **Cross-ref graph home** | Same SQLite, `cross_ref_spans` + condensed `cross_ref` rows | Layer-3 external network |
 | D6 | **Chunk boundaries** | Pericopes (MASORETIC + SBLGNT + BSB) + MACULA constituents 2–35 tokens + single-word clauses + words + lemmas | — (matches spec) |
+| D7 | **Dedup scope** | **WORDS ONLY.** "shalom" appearing 800 times = 1 vector. Phrases/pericopes are occurrence nodes (each is positional and unique); they attach to their deduped words via `CONTAINS` relata. Lemmas dedup as dictionary headwords. | Spec's "dedup every granularity" rejected on 2026-11-23. |
 
 ## 2. Data sources (procurement checklist — verify then ingest)
 
@@ -60,7 +61,7 @@ License ledger FIRST; nothing touches the DB before its license is recorded.
    relata, and cross-ref condensation cheaply.
 2. Token spine + lemma dictionary (66 books).
 3. Syntax trees + pericope layers (MASORETIC / SBLGNT / BSB).
-4. VDB materialization: dedup by `vdb_id`, embed, write `:VectorAnchor` relata.
+4. VDB materialization: **dedup words (and lemmas) only** by `vdb_id`; phrases/pericopes become occurrence nodes that `CONTAINS`-relata their words. Embed, write `:VectorAnchor` relata.
 5. Lexical + LXX enrichment (BDB, Abbott-Smith, Dodson, Louw-Nida, `LXX_EQUIVALENT`).
 6. Condensed cross-reference overlay (phrase-anchor resolution → min-covering SyntaxNode, Jaccard ≥ 0.80 → composite_weight + epistemic_tier).
 
