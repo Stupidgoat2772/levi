@@ -84,7 +84,30 @@ Eventually the AI architecture itself is replaced by Ripple as it becomes more i
 
 ---
 
-## 1c. Engram — Levi's memory bank (tooling)
+### The Graph-VDB Hybrid — the concrete Super-DB (recorded 2026-11-22)
+
+Levi's main database becomes a **graph-vector hybrid**. Recorded from Damian, this is the
+ground truth shape the Super-DB takes in code:
+
+- **Chunking — original languages in logical boundaries.** Chunk by pericopes, by phrases,
+  and by individual words — each surface form exactly once, no duplication — in the
+  original Hebrew/Aramaic/Greek.
+- **Enrichment rides the graph.** Each word chunk carries its possible meanings (the
+  interlinear: lemma, Strong's, glosses, senses) attached as **graph relata** — a relatum
+  is just a SQL pointer + a description + the text chunk it explains.
+- **The visible point of it all:** you can look at a chunk and see *what enrichment is
+  attached to it*, and follow that enrichment to *what other enrichment it attaches to*.
+  Associations, made visible.
+- **Studies are embedded beside the originals.** New studies are embedded into the VDB
+  alongside the original-language chunks — but only **official** studies (well-studied
+  doctrine), added server-side, on our schedule. Nothing ad hoc lands in the main index.
+- **Emethelim guard dogs later.** The admin debate chamber (section 1b) will police this
+  main DB — separate ripcorp, users cannot add, false doctrine eradicated before merge.
+- **Every other channel gets relata eventually** — how each channel's text chunk graphs in
+  is a problem for later; the shape above is the template all of them copy.
+- **Now, and enough:** (1) semantic search as a channel, (2) relata surfaced to text
+  chunks, (3) the current tools. Then the **cross-reference channel** is the first next
+  build — make relata from cross-ref text chunks into the VDB the same way.
 
 The Engram is Levi's append-only markdown memory: `data/engram/Engram.md`. This section is a tooling context helper — read it before touching the Engram.
 
