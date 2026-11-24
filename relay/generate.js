@@ -2,6 +2,10 @@
 // Levi calls his scripture tools here (read-only, bounded). A fallback
 // guarantees the user never gets a blank: if the tool loop ends without an
 // answer, we force one final no-tools generation with the gathered data.
+//
+// Credit currency: output tokens. 1 credit = 30,000 output tokens (a deep pro
+// study at max reasoning). Admins are paid-tier but spend the token pool,
+// which auto-refills to 3 credits when below 1 credit's worth.
 import { streamText, isStepCount } from "ai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
@@ -16,16 +20,12 @@ import {
 import { leviTools } from "./tools.js";
 
 const MAX_CHAT_OUTPUT_TOKENS = 8000; // free chat — room for max reasoning + answer (ceiling, not target)
-// Pro chat rides a reasoning model; reasoning tokens count against the output
-// budget, so a small cap leaves zero room for the answer on long queries.
 const PRO_CHAT_OUTPUT_TOKENS = parseInt(process.env.RITUAL_MAX_TOKENS || "16384", 10);
 
 const MC_PER_USD = 1000;
 const usdToMC = (usd) => Math.max(1, Math.round(usd * MC_PER_USD));
 
 // How many model calls (steps) the tool loop may take before we cut it off.
-// The free model can collapse into an infinite single-lookup loop; the
-// fallback below is the real guard, this just bounds the damage.
 const TOOL_STEPS = 10;
 
 function json(res, status, obj) {
@@ -96,21 +96,38 @@ export async function chatGenerate(req, res) {
 
   const { data: profile } = await supabase
     .from("users")
-    .select("subscription, tier, pro_tokens")
+    .select("subscription, tier, is_admin, pro_tokens")
     .eq("id", user.id)
     .single();
 
   const isPaid = profile?.subscription || profile?.tier === "paid";
-  const mode = body.mode === "pro" ? "pro" : "free";
+  const isAdmin = !!profile?.is_admin;
 
+  // Admin refill: top the token pool up to 3 credits when below 1 credit.
+  if (isAdmin) {
+    try {
+      await supabase.rpc("admin_replenish_tokens");
+    } catch (e) {
+      console.error("[relay] admin replenish failed:", e);
+    }
+  }
+
+  let proTokens = Number(profile?.pro_tokens ?? 0);
+  if (isAdmin) {
+    const { data: fresh } = await supabase.from("users").select("pro_tokens").eq("id", user.id).maybeSingle();
+    proTokens = Number(fresh?.pro_tokens ?? proTokens);
+  }
+
+  const mode = body.mode === "pro" ? "pro" : "free";
   let usePro = false;
-  let useProTokens = false;
+  let useTokens = false; // token-currency spenders: admins + offer users
   if (mode === "pro") {
-    if (isPaid) {
+    if (isPaid || isAdmin) {
       usePro = true;
+      useTokens = !isPaid; // admin spends tokens; subscribers spend mLC
     } else {
-      useProTokens = proOfferActive() && Number(profile?.pro_tokens || 0) > 0;
-      usePro = useProTokens;
+      useTokens = proOfferActive() && proTokens > 0;
+      usePro = useTokens;
       if (!usePro) return json(res, 402, { error: "No pro credits available", code: "no_pro_credits" });
     }
   }
@@ -118,10 +135,11 @@ export async function chatGenerate(req, res) {
   const key = usePro ? process.env.RITUAL_AI_KEY_PAID : process.env.RITUAL_AI_KEY_FREE;
   if (!key) return json(res, 503, { error: "Generation unavailable — server keys not configured.", code: "keys_missing" });
 
-  const inRate = parseFloat(process.env.RITUAL_PRO_RATE_IN || "0.19");
-  const outRate = parseFloat(process.env.RITUAL_PRO_RATE_OUT || "3.03");
+  // Actual deepseek-pro-latest pricing ($/M tokens), for subscriber mLC spend.
+  const inRate = parseFloat(process.env.RITUAL_PRO_RATE_IN || "0.171");
+  const outRate = parseFloat(process.env.RITUAL_PRO_RATE_OUT || "5.00");
 
-  if (usePro && isPaid) {
+  if (usePro && isPaid && !isAdmin) {
     const { data: bal } = await supabase.from("users").select("credit_balance_mc").maybeSingle();
     const balance = bal?.credit_balance_mc ?? 0;
     const histTokens = history.reduce((n, m) => n + Math.ceil((m.text?.length || 0) / 3.4), 0);
@@ -168,21 +186,22 @@ export async function chatGenerate(req, res) {
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
     onText: async ({ usage }) => {
-      const usedTokens = (usage?.inputTokens || 0) + (usage?.outputTokens || 0);
-      if (usePro && isPaid) {
-        const costUsd = ((usage?.inputTokens || 0) * inRate + (usage?.outputTokens || 0) * outRate) / 1_000_000;
+      // Spend OUTPUT tokens only — input is ~30x cheaper per token and cached.
+      const spent = usage?.outputTokens || 0;
+      if (usePro && isPaid && !isAdmin) {
+        const costUsd = ((usage?.inputTokens || 0) * inRate + spent * outRate) / 1_000_000;
         try {
           await supabase.rpc("spend_credits", {
             p_amount_mc: usdToMC(costUsd),
             p_reason: "chat",
-            p_meta: { model: model || "unknown", tokens: usedTokens },
+            p_meta: { model: model || "unknown", tokens: spent },
           });
         } catch (e) {
           console.error("[relay] credit spend failed:", e);
         }
-      } else if (useProTokens) {
+      } else if (useTokens) {
         try {
-          await supabase.rpc("spend_pro_tokens", { p_amount: usedTokens });
+          await supabase.rpc("spend_pro_tokens", { p_amount: spent });
         } catch (e) {
           console.error("[relay] pro-token spend failed:", e);
         }
@@ -205,17 +224,26 @@ export async function studyGenerate(req, res) {
   const query = String(body.query || "").trim();
   if (!query) return json(res, 400, { error: "Empty query" });
 
-  const { data: profile } = await supabase.from("users").select("subscription, tier").eq("id", user.id).single();
+  const { data: profile } = await supabase.from("users").select("subscription, tier, is_admin").eq("id", user.id).single();
   const isPaid = profile?.subscription || profile?.tier === "paid";
+  const isAdmin = !!profile?.is_admin;
 
-  const creditsActive = !isPaid && proOfferActive();
-  const { data: profileCred } = isPaid
-    ? { data: null }
-    : await supabase.from("users").select("pro_tokens").eq("id", user.id).single();
-  const offerTokens = Number(profileCred?.pro_tokens ?? 0);
-  const useOfferCredit = creditsActive && !isPaid && offerTokens > 0;
+  // Admin refill: top the token pool up to 3 credits when below 1 credit.
+  if (isAdmin) {
+    try {
+      await supabase.rpc("admin_replenish_tokens");
+    } catch (e) {
+      console.error("[relay] admin replenish failed:", e);
+    }
+  }
 
-  const key = isPaid || useOfferCredit ? process.env.RITUAL_AI_KEY_PAID : process.env.RITUAL_AI_KEY_FREE;
+  const { data: profileCred } = await supabase.from("users").select("pro_tokens").eq("id", user.id).maybeSingle();
+  const tokens = Number(profileCred?.pro_tokens ?? 0);
+
+  // Token-currency spenders: admins always; free users with offer credits.
+  const useTokens = isAdmin || (!isPaid && proOfferActive() && tokens > 0);
+
+  const key = isPaid || useTokens ? process.env.RITUAL_AI_KEY_PAID : process.env.RITUAL_AI_KEY_FREE;
   if (!key) return json(res, 503, { error: "Generation unavailable — server keys not configured.", code: "keys_missing" });
 
   // ── tier caps ────────────────────────────────────────────────
@@ -224,7 +252,7 @@ export async function studyGenerate(req, res) {
   const now = new Date();
   const monthStartISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
 
-  if (!isPaid) {
+  if (!isPaid && !isAdmin) {
     const { count } = await supabase
       .from("studies")
       .select("id", { count: "exact", head: true })
@@ -252,17 +280,17 @@ export async function studyGenerate(req, res) {
     baseURL: "https://openrouter.ai/api/v1",
     apiKey: key,
   });
-  const model = isPaid || useOfferCredit
+  const model = isPaid || useTokens
     ? process.env.RITUAL_MODEL || "~deepseek/deepseek-pro-latest"
     : process.env.RITUAL_MODEL_FREE || "nvidia/nemotron-3-ultra-550b-a55b:free";
-  const maxOutputTokens = isPaid || useOfferCredit
+  const maxOutputTokens = isPaid || useTokens
     ? parseInt(process.env.RITUAL_MAX_TOKENS || "16384", 10)
     : parseInt(process.env.RITUAL_MAX_TOKENS_FREE || "8000", 10);
-  const inRate = parseFloat(process.env.RITUAL_PRO_RATE_IN || "0.19");
-  const outRate = parseFloat(process.env.RITUAL_PRO_RATE_OUT || "3.03");
+  const inRate = parseFloat(process.env.RITUAL_PRO_RATE_IN || "0.171");
+  const outRate = parseFloat(process.env.RITUAL_PRO_RATE_OUT || "5.00");
   const date = now.toISOString().split("T")[0];
 
-  if (isPaid) {
+  if (isPaid && !isAdmin) {
     const { data: bal } = await supabase.from("users").select("credit_balance_mc").maybeSingle();
     const balance = bal?.credit_balance_mc ?? 0;
     const worstUsd = ((2000 + query.length / 3.4) * inRate + maxOutputTokens * outRate) / 1_000_000;
@@ -282,25 +310,24 @@ export async function studyGenerate(req, res) {
     temperature: 0.7,
     maxOutputTokens,
     onText: async ({ text, usage }) => {
-      const costUsd =
-        ((usage?.inputTokens || 0) * inRate + (usage?.outputTokens || 0) * outRate) / 1_000_000;
+      const spent = usage?.outputTokens || 0;
+      const costUsd = ((usage?.inputTokens || 0) * inRate + spent * outRate) / 1_000_000;
       if (text && text.trim()) {
         await saveStudy({ supabase, userId: user.id, markdown: text, query, date, cost: costUsd });
       }
-      if (isPaid) {
+      if (isPaid && !isAdmin) {
         try {
           await supabase.rpc("spend_credits", {
             p_amount_mc: usdToMC(costUsd),
             p_reason: "study",
-            p_meta: { model: model || "unknown", query: query.slice(0, 120), tokens: (usage?.inputTokens || 0) + (usage?.outputTokens || 0) },
+            p_meta: { model: model || "unknown", query: query.slice(0, 120), tokens: spent },
           });
         } catch (e) {
           console.error("[relay] credit spend failed after generation:", e);
         }
-      } else if (useOfferCredit) {
-        const usedTokens = (usage?.inputTokens || 0) + (usage?.outputTokens || 0);
+      } else if (useTokens) {
         try {
-          await supabase.rpc("spend_pro_tokens", { p_amount: usedTokens });
+          await supabase.rpc("spend_pro_tokens", { p_amount: spent });
         } catch (e) {
           console.error("[relay] pro-token spend failed after generation:", e);
         }
