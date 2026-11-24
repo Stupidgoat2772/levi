@@ -34,7 +34,7 @@ LEVI_DB_LOCAL=/opt/levi/levi.db docker compose up -d --build
 curl -H "Authorization: Bearer <key>" http://localhost:8777/health
 ```
 
-Open the port only for Vercel (or the world — the key gate is the lock):
+Open the port to the world — it is a public read door (no key, CORS *, immutable). The real guard is rate limiting (accepted open issue) + HTTPS via Caddy when a domain exists:
 
 ```bash
 ufw allow 8777/tcp   # or restrict to Vercel's IP ranges if you're strict
@@ -42,8 +42,9 @@ ufw allow 8777/tcp   # or restrict to Vercel's IP ranges if you're strict
 
 ## 4. Point Ritual at it
 
-- Vercel env: `LEVI_API_URL=http://1.2.3.4:8777`, `LEVI_API_KEY=<key>`
-- Local `.env.local`: same URL + key
+- Vercel env: `LEVI_API_URL=http://1.2.3.4:8777` (Vercel proxies for browsers — no mixed-content)
+- Local `.env.local`: same URL
+- Direct client pings once a domain exists: `caddy reverse-proxy --from <domain> --to localhost:8777`
 
 ## 5. Updating the brain (after a rebuild)
 
