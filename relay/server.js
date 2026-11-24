@@ -1,7 +1,7 @@
 // server.js — Levi generation relay. Streams OpenRouter chat/study with no
 // serverless duration cap. Stateless; JWT-authed; no tool surface.
 import express from "express";
-import { chatGenerate, studyGenerate } from "./generate.js";
+import { chatGenerate, studyGenerate, verseGenerate } from "./generate.js";
 import { setRelataHook } from "./tools.js";
 
 const app = express();
@@ -62,6 +62,14 @@ app.post("/chat", (req, res) => {
 app.post("/study", (req, res) => {
   studyGenerate(req, res).catch((e) => {
     console.error("[relay] study error:", e);
+    if (!res.headersSent) res.status(500).json({ error: "Generation failed", code: "internal" });
+    else res.end();
+  });
+});
+
+app.post("/verse", (req, res) => {
+  verseGenerate(req, res).catch((e) => {
+    console.error("[relay] verse error:", e);
     if (!res.headersSent) res.status(500).json({ error: "Generation failed", code: "internal" });
     else res.end();
   });

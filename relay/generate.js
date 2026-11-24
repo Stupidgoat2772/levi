@@ -16,6 +16,7 @@ import {
   saveStudy,
   CHAT_SYSTEM,
   STUDY_PROMPT,
+  VERSE_PROMPT,
 } from "./lib.js";
 import { leviTools } from "./tools.js";
 
@@ -337,3 +338,116 @@ export async function studyGenerate(req, res) {
 
   res.end();
 }
+
+// ── verse teaching ("Ask Levi about this verse") ────────────────
+export async function verseGenerate(req, res) {
+  const token = bearerToken(req);
+  if (!token) return json(res, 401, { error: "Login required. Open Account to sign in.", code: "auth_required" });
+  const supabase = createBearerClient(token);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return json(res, 401, { error: "Login required. Open Account to sign in.", code: "auth_required" });
+
+  const body = req.body || {};
+  const ref = String(body.ref || "").trim();
+  const text = String(body.text || "").trim();
+  if (!ref || !text) return json(res, 400, { error: "ref and text required" });
+  if (text.length > 20000) return json(res, 400, { error: "Verse text too long" });
+
+  const { data: profile } = await supabase
+    .from("users")
+    .select("subscription, tier, is_admin, pro_tokens")
+    .eq("id", user.id)
+    .single();
+
+  const isPaid = profile?.subscription || profile?.tier === "paid";
+  const isAdmin = !!profile?.is_admin;
+
+  if (isAdmin) {
+    try {
+      await supabase.rpc("admin_replenish_tokens");
+    } catch (e) {
+      console.error("[relay] admin replenish failed:", e);
+    }
+  }
+
+  let proTokens = Number(profile?.pro_tokens ?? 0);
+  if (isAdmin) {
+    const { data: fresh } = await supabase.from("users").select("pro_tokens").eq("id", user.id).maybeSingle();
+    proTokens = Number(fresh?.pro_tokens ?? proTokens);
+  }
+
+  // Follows the chat switcher's mode (the client sends it).
+  const mode = body.mode === "pro" ? "pro" : "free";
+  let usePro = false;
+  let useTokens = false;
+  if (mode === "pro") {
+    if (isPaid || isAdmin) {
+      usePro = true;
+      useTokens = !isPaid;
+    } else {
+      useTokens = proOfferActive() && proTokens > 0;
+      usePro = useTokens;
+      if (!usePro) return json(res, 402, { error: "No pro credits available", code: "no_pro_credits" });
+    }
+  }
+
+  const key = usePro ? process.env.RITUAL_AI_KEY_PAID : process.env.RITUAL_AI_KEY_FREE;
+  if (!key) return json(res, 503, { error: "Generation unavailable — server keys not configured.", code: "keys_missing" });
+
+  const inRate = parseFloat(process.env.RITUAL_PRO_RATE_IN || "0.171");
+  const outRate = parseFloat(process.env.RITUAL_PRO_RATE_OUT || "5.00");
+
+  if (usePro && isPaid && !isAdmin) {
+    const { data: bal } = await supabase.from("users").select("credit_balance_mc").maybeSingle();
+    const balance = bal?.credit_balance_mc ?? 0;
+    const worstUsd = ((2000 + text.length / 3.4) * inRate + PRO_CHAT_OUTPUT_TOKENS * outRate) / 1_000_000;
+    if (balance < usdToMC(worstUsd)) {
+      return json(res, 402, { error: "Your Levi balance is too low for this generation.", code: "insufficient_credits" });
+    }
+  }
+
+  const provider = createOpenAICompatible({
+    name: "openrouter",
+    baseURL: "https://openrouter.ai/api/v1",
+    apiKey: key,
+  });
+  const model = usePro
+    ? process.env.RITUAL_MODEL || "~deepseek/deepseek-pro-latest"
+    : process.env.RITUAL_MODEL_FREE || "nvidia/nemotron-3-ultra-550b-a55b:free";
+
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+
+  await streamWithToolsFallback({
+    res,
+    provider,
+    model,
+    prompt: VERSE_PROMPT.replaceAll("{ref}", ref).replaceAll("{text}", text),
+    temperature: 0.7,
+    maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
+    onText: async ({ usage }) => {
+      const spent = usage?.outputTokens || 0;
+      if (usePro && isPaid && !isAdmin) {
+        const costUsd = ((usage?.inputTokens || 0) * inRate + spent * outRate) / 1_000_000;
+        try {
+          await supabase.rpc("spend_credits", {
+            p_amount_mc: usdToMC(costUsd),
+            p_reason: "verse",
+            p_meta: { model: model || "unknown", ref: ref.slice(0, 60) },
+          });
+        } catch (e) {
+          console.error("[relay] credit spend failed:", e);
+        }
+      } else if (useTokens) {
+        try {
+          await supabase.rpc("spend_pro_tokens", { p_amount: spent });
+        } catch (e) {
+          console.error("[relay] pro-token spend failed:", e);
+        }
+      }
+    },
+  });
+
+  res.end();
+}
+
