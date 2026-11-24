@@ -1,19 +1,18 @@
 // generate.js — chat + study generation for the Levi relay.
 // Ported from Ritual's app/api/chat + app/api/study. Stateless: no tool
 // surface, grounding is server-side, credits spend on finish.
-import { streamText } from "ai";
+import { streamText, isStepCount } from "ai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
   bearerToken,
   createBearerClient,
   proOfferActive,
-  chatGround,
-  studyGround,
   brainContext,
   saveStudy,
   CHAT_SYSTEM,
   STUDY_PROMPT,
 } from "./lib.js";
+import { leviTools } from "./tools.js";
 
 const MAX_CHAT_OUTPUT_TOKENS = 4000; // free model (non-reasoning) — plenty
 // Pro chat rides a reasoning model; reasoning tokens count against the output
@@ -103,13 +102,14 @@ export async function chatGenerate(req, res) {
     brain = "";
   }
 
-  const lastUserText = String([...history].reverse().find((m) => (m.role || "") !== "assistant")?.text || "");
-  const ground = lastUserText ? await chatGround(lastUserText) : "";
-
   const result = await streamText({
     model: provider(model),
-    system: CHAT_SYSTEM + (ground ? `\n\n${ground}` : "") + brain,
+    system: CHAT_SYSTEM + brain,
     messages: historyMsgs,
+    tools: leviTools,
+    // Tool loop: the model may look up several verses before answering.
+    // The v7 default stop condition bails after one step; cap explicitly.
+    stopWhen: isStepCount(10),
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
     providerOptions: {
@@ -222,12 +222,13 @@ export async function studyGenerate(req, res) {
     }
   }
 
-  const ground = await studyGround(query);
-  const sourcesBlock = ground ? `\n\n${ground}\n` : "";
-
   const result = await streamText({
     model: provider(model),
-    prompt: STUDY_PROMPT.replaceAll("{query}", query).replaceAll("{date}", date).replaceAll("{sources}", sourcesBlock),
+    prompt: STUDY_PROMPT.replaceAll("{query}", query).replaceAll("{date}", date),
+    tools: leviTools,
+    // Tool loop: the model may look up several verses before answering.
+    // The v7 default stop condition bails after one step; cap explicitly.
+    stopWhen: isStepCount(10),
     temperature: 0.7,
     maxOutputTokens,
     providerOptions: {

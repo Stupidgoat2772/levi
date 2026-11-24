@@ -1,0 +1,131 @@
+// tools.js — Levi's read-only scripture tools, exposed to the model.
+// Every tool is read-only and bounded: it reads from the local Levi DB and
+// returns a compact, token-capped result. No writes, no code execution, no
+// network beyond localhost Levi. This is the audited tool surface.
+import { z } from "zod";
+import { leviFetch } from "./lib.js";
+
+function clamp(text, max) {
+  if (!text) return "";
+  return text.length > max ? text.slice(0, max).trimEnd() + "…" : text;
+}
+
+function refLabel(v) {
+  return `${v.book} ${v.chapter}:${v.verse}`;
+}
+
+async function fetchJson(path) {
+  const res = await leviFetch(path);
+  if (!res) return null;
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+// lookup_verse — one verse: KJV text, original-language words, cross-refs,
+// topics, commentary. The core tool.
+async function lookupVerse({ ref }) {
+  const v = await fetchJson(`/verse?ref=${encodeURIComponent(ref)}`);
+  if (!v?.id) return { error: `No verse found for "${ref}"` };
+  const out = [];
+  out.push(
+    `${refLabel(v)} (${v.lang === "grc" ? "Greek NT" : v.lang === "heb" ? "Hebrew OT" : v.testament === "NT" ? "NT" : "OT"}) — "${clamp(String(v.kjv_text || ""), 600)}"`
+  );
+  const words = (v.words || []).filter((w) => w.surface && w.gloss);
+  if (words.length) {
+    out.push(
+      "Original language: " +
+        words
+          .slice(0, 14)
+          .map((w) => `${w.surface}${w.translit ? ` (${w.translit})` : ""} “${w.gloss}” ${w.strongs || ""}`.trim())
+          .join("; ")
+    );
+  }
+  const cross = (v.cross_refs || []).slice(0, 8);
+  if (cross.length) {
+    out.push(
+      "Cross-references: " +
+        cross.map((c) => `${refLabel(c)} — “${clamp(String(c.kjv_text || ""), 90)}”`).join("; ")
+    );
+  }
+  const topics = (v.topics || []).map((t) => t.topic).filter(Boolean).slice(0, 6);
+  if (topics.length) out.push("Topics: " + topics.join(", "));
+  const commentary = (v.commentary || []).filter((c) => c.author && c.text).slice(0, 2);
+  if (commentary.length) {
+    out.push(
+      "Commentary: " +
+        commentary.map((c) => `${c.author}: ${clamp(String(c.text).replace(/\n+/g, " "), 240)}`).join(" | ")
+    );
+  }
+  return { verse: refLabel(v), data: clamp(out.join("\n"), 3000) };
+}
+
+// get_cross_refs — the full cross-reference list for a verse (the chains).
+async function getCrossRefs({ ref }) {
+  const list = await fetchJson(`/crossref?ref=${encodeURIComponent(ref)}&limit=30`);
+  if (!Array.isArray(list) || !list.length) return { error: `No cross-references for "${ref}"` };
+  const items = list
+    .slice(0, 30)
+    .map((c) => `${refLabel(c)} — “${clamp(String(c.kjv_text || c.text || ""), 90)}”`);
+  return { ref, cross_references: items, count: items.length };
+}
+
+// search_scripture — find verses by topic/phrase/word.
+async function searchScripture({ query, limit = 10 }) {
+  const hits = await fetchJson(`/search?q=${encodeURIComponent(query)}&limit=${limit}`);
+  if (!Array.isArray(hits) || !hits.length) return { error: `No results for "${query}"` };
+  const items = hits
+    .slice(0, limit)
+    .map((h) => `${refLabel(h)} — “${clamp(String(h.kjv_text || h.text || ""), 120)}”`);
+  return { query, results: items, count: items.length };
+}
+
+// get_interlinear — word-by-word for a verse.
+async function getInterlinear({ ref }) {
+  const v = await fetchJson(`/interlinear?ref=${encodeURIComponent(ref)}`);
+  if (!v) return { error: `No interlinear for "${ref}"` };
+  const words = (v.words || v.tokens || []).filter((w) => w.surface);
+  if (!words.length) return { error: `No interlinear data for "${ref}"` };
+  const items = words
+    .slice(0, 30)
+    .map((w) => `${w.surface}${w.translit ? ` (${w.translit})` : ""} ${w.strongs || ""} — ${w.gloss || ""}`.trim());
+  return { ref, words: items };
+}
+
+export const leviTools = {
+  lookup_verse: {
+    description:
+      "Look up one Bible verse: KJV text, original Hebrew/Greek words with glosses, cross-references, topics, and commentary. Use this to ground any claim in the actual text before you state it.",
+    inputSchema: z.object({
+      ref: z.string().describe("Book chapter:verse, e.g. 'Romans 5:1' or 'Genesis 15:6'"),
+    }),
+    execute: lookupVerse,
+  },
+  get_cross_refs: {
+    description:
+      "Get the full cross-reference list for a verse — the verses the Bible itself links to it. Use this to build cross-reference chains of reasoning and to trace a theme across Scripture.",
+    inputSchema: z.object({
+      ref: z.string().describe("Book chapter:verse"),
+    }),
+    execute: getCrossRefs,
+  },
+  search_scripture: {
+    description:
+      "Search the Bible for verses by topic, phrase, or word. Use this to find where a theme first appears (rule of first mention) or to gather verses on a subject.",
+    inputSchema: z.object({
+      query: z.string().describe("Topic or phrase to search"),
+      limit: z.number().optional().describe("Max results (default 10)"),
+    }),
+    execute: searchScripture,
+  },
+  get_interlinear: {
+    description:
+      "Get the word-by-word interlinear for a verse: surface form, transliteration, Strong's number, and gloss. Use this for precise original-language analysis.",
+    inputSchema: z.object({
+      ref: z.string().describe("Book chapter:verse"),
+    }),
+    execute: getInterlinear,
+  },
+};
