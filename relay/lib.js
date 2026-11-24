@@ -1,6 +1,13 @@
 // lib.js — shared helpers for the Levi relay: auth, credits, grounding, prompts.
 // Ported from the Ritual app (app/api/lib/*) so the relay is self-contained.
 import { createClient } from "@supabase/supabase-js";
+import WebSocket from "ws";
+
+// supabase-js initializes a realtime client that needs a WebSocket. Node 22+
+// has one natively; Node 20 doesn't. Shim it so the relay runs on either.
+if (typeof globalThis.WebSocket === "undefined") {
+  globalThis.WebSocket = WebSocket;
+}
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://ytdqqnhvcxqgtrllmimo.supabase.co";
 const SUPABASE_KEY =
