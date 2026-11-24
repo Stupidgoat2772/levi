@@ -1,0 +1,16 @@
+{
+  "name": "levi-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Levi generation relay — streams OpenRouter chat/study with no serverless duration cap. Stateless, no tool surface; grounding is server-side.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.94",
+    "@supabase/supabase-js": "^2.49.0",
+    "ai": "^7.0.179",
+    "express": "^4.21.2"
+  }
+}
