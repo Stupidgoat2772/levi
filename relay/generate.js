@@ -1,6 +1,7 @@
 // generate.js — chat + study generation for the Levi relay.
-// Ported from Ritual's app/api/chat + app/api/study. Stateless: no tool
-// surface, grounding is server-side, credits spend on finish.
+// Levi calls his scripture tools here (read-only, bounded). A fallback
+// guarantees the user never gets a blank: if the tool loop ends without an
+// answer, we force one final no-tools generation with the gathered data.
 import { streamText, isStepCount } from "ai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
@@ -17,14 +18,68 @@ import { leviTools } from "./tools.js";
 const MAX_CHAT_OUTPUT_TOKENS = 4000; // free model (non-reasoning) — plenty
 // Pro chat rides a reasoning model; reasoning tokens count against the output
 // budget, so a small cap leaves zero room for the answer on long queries.
-// Use the same long-output budget as studies (16384) and max reasoning.
 const PRO_CHAT_OUTPUT_TOKENS = parseInt(process.env.RITUAL_MAX_TOKENS || "16384", 10);
 
 const MC_PER_USD = 1000;
 const usdToMC = (usd) => Math.max(1, Math.round(usd * MC_PER_USD));
 
+// How many model calls (steps) the tool loop may take before we cut it off.
+// The free model can collapse into an infinite single-lookup loop; the
+// fallback below is the real guard, this just bounds the damage.
+const TOOL_STEPS = 10;
+
 function json(res, status, obj) {
   return res.status(status).json(obj);
+}
+
+// streamWithToolsFallback — run the tool loop and stream to res. If the loop
+// ends without any visible answer text, run a forced no-tools generation with
+// the gathered tool data injected, so a blank is impossible.
+async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText }) {
+  const gathered = [];
+
+  const run = async (toolsEnabled, extraContext) => {
+    const opts = {
+      model: provider(model),
+      temperature,
+      maxOutputTokens,
+      providerOptions: {
+        openrouter: { reasoning: { effort: process.env.RITUAL_REASONING_EFFORT || "high" } },
+      },
+      onFinish: (info) => onText(info),
+    };
+    if (system != null) opts.system = system + (extraContext || "");
+    if (prompt != null) opts.prompt = prompt + (extraContext || "");
+    if (messages != null) opts.messages = messages;
+    if (toolsEnabled) {
+      opts.tools = leviTools;
+      opts.stopWhen = isStepCount(TOOL_STEPS);
+      opts.onStepFinish = (step) => {
+        for (const tr of step.toolResults || []) {
+          gathered.push({ [tr.toolName]: tr.output });
+        }
+      };
+    }
+    return streamText(opts);
+  };
+
+  const result = await run(true, "");
+  let text = "";
+  for await (const chunk of result.textStream) {
+    res.write(chunk);
+    text += chunk;
+  }
+
+  if (!text.trim() && gathered.length) {
+    console.error(`[relay] tool loop ended without an answer (${gathered.length} lookups) — forcing fallback`);
+    const block = JSON.stringify(gathered).slice(0, 16000);
+    const extra =
+      `\n\nCRITICAL: You gathered this scripture data with your tools but stopped before writing the answer. ` +
+      `Here is everything you gathered:\n${block}\n\nNow write the final answer using this data. ` +
+      `Do not call any tools. Write the answer now.`;
+    const fb = await run(false, extra);
+    for await (const chunk of fb.textStream) res.write(chunk);
+  }
 }
 
 // ── chat ───────────────────────────────────────────────────────
@@ -48,7 +103,6 @@ export async function chatGenerate(req, res) {
   const isPaid = profile?.subscription || profile?.tier === "paid";
   const mode = body.mode === "pro" ? "pro" : "free";
 
-  // Pro mode: subscribers always; free users draw from their token pool.
   let usePro = false;
   let useProTokens = false;
   if (mode === "pro") {
@@ -102,20 +156,18 @@ export async function chatGenerate(req, res) {
     brain = "";
   }
 
-  const result = await streamText({
-    model: provider(model),
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+
+  await streamWithToolsFallback({
+    res,
+    provider,
+    model,
     system: CHAT_SYSTEM + brain,
     messages: historyMsgs,
-    tools: leviTools,
-    // Tool loop: the model may look up several verses before answering.
-    // The v7 default stop condition bails after one step; cap explicitly.
-    stopWhen: isStepCount(10),
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
-    providerOptions: {
-      openrouter: { reasoning: { effort: process.env.RITUAL_REASONING_EFFORT || "high" } },
-    },
-    onFinish: async ({ usage }) => {
+    onText: async ({ usage }) => {
       const usedTokens = (usage?.inputTokens || 0) + (usage?.outputTokens || 0);
       if (usePro && isPaid) {
         const costUsd = ((usage?.inputTokens || 0) * inRate + (usage?.outputTokens || 0) * outRate) / 1_000_000;
@@ -138,9 +190,6 @@ export async function chatGenerate(req, res) {
     },
   });
 
-  res.setHeader("Content-Type", "text/plain; charset=utf-8");
-  res.setHeader("Cache-Control", "no-cache");
-  for await (const chunk of result.textStream) res.write(chunk);
   res.end();
 }
 
@@ -222,21 +271,22 @@ export async function studyGenerate(req, res) {
     }
   }
 
-  const result = await streamText({
-    model: provider(model),
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+
+  await streamWithToolsFallback({
+    res,
+    provider,
+    model,
     prompt: STUDY_PROMPT.replaceAll("{query}", query).replaceAll("{date}", date),
-    tools: leviTools,
-    // Tool loop: the model may look up several verses before answering.
-    // The v7 default stop condition bails after one step; cap explicitly.
-    stopWhen: isStepCount(10),
     temperature: 0.7,
     maxOutputTokens,
-    providerOptions: {
-      openrouter: { reasoning: { effort: process.env.RITUAL_REASONING_EFFORT || "high" } },
-    },
-    onFinish: async ({ text, usage }) => {
-      const costUsd = ((usage?.inputTokens || 0) * inRate + (usage?.outputTokens || 0) * outRate) / 1_000_000;
-      await saveStudy({ supabase, userId: user.id, markdown: text, query, date, cost: costUsd });
+    onText: async ({ text, usage }) => {
+      const costUsd =
+        ((usage?.inputTokens || 0) * inRate + (usage?.outputTokens || 0) * outRate) / 1_000_000;
+      if (text && text.trim()) {
+        await saveStudy({ supabase, userId: user.id, markdown: text, query, date, cost: costUsd });
+      }
       if (isPaid) {
         try {
           await supabase.rpc("spend_credits", {
@@ -258,8 +308,5 @@ export async function studyGenerate(req, res) {
     },
   });
 
-  res.setHeader("Content-Type", "text/plain; charset=utf-8");
-  res.setHeader("Cache-Control", "no-cache");
-  for await (const chunk of result.textStream) res.write(chunk);
   res.end();
 }
