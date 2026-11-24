@@ -62,7 +62,7 @@ License ledger FIRST; nothing touches the DB before its license is recorded.
 2. Token spine + lemma dictionary (66 books).
 3. Syntax trees + pericope layers (MASORETIC / SBLGNT / BSB).
 4. VDB materialization: **dedup words (and lemmas) only** by `vdb_id`; phrases/pericopes become occurrence nodes that `CONTAINS`-relata their words. Embed, write `:VectorAnchor` relata.
-5. Lexical + LXX enrichment (BDB, Abbott-Smith, Dodson, Louw-Nida, `LXX_EQUIVALENT`).
+5. Lexical enrichment (BDB, Abbott-Smith, Dodson, Louw-Nida). MACULA's Hebrew→Greek word alignments are kept as **lexical hints only** (`align_greek_hint`) — by operator decree the Septuagint is never a channel: it is a lossier witness, not The Truth.
 6. Condensed cross-reference overlay (phrase-anchor resolution → min-covering SyntaxNode, Jaccard ≥ 0.80 → composite_weight + epistemic_tier).
 
 ## 5. Mandatory invariants (spec's five, kept)

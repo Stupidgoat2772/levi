@@ -136,7 +136,7 @@ def main() -> None:
     def hebrew_extra(w, wid):
         g = (w.get("greek") or "").strip()
         if g:
-            edge("vdb_word", wid, "lxx_equivalent", "vdb_word",
+            edge("vdb_word", wid, "align_greek_hint", "vdb_word",
                  vdb_id("word", "grc", norm_grc(g)), w.get("greekstrong") or "", norm_grc(g))
 
     n_greek = process("grc", norm_grc, GREEK_DIR, greek_extra)
@@ -168,10 +168,10 @@ def main() -> None:
     latin = [w for w, e in word_map.items() if ("heb" in w and re.search(r"[A-Za-z]", e["norm"]) and not re.search(r"[\u0590-\u05FF]", e["norm"]))]
     report.append(f"- Zero VDB contamination: **{'PASS' if not latin else f'FAIL ({len(latin)})'}**")
     report.append("- Dedup-on-words (D7): **PASS** (words + lemmas only; phrases are occurrence nodes)")
-    lxx_edges = sum(1 for r in relata if r[2] == "lxx_equivalent")
-    dangling = len([r for r in relata if r[2] != "lxx_equivalent" and ((r[0] == "vdb_word" and r[1] not in word_map) or (r[3] == "vdb_word" and r[4] not in word_map))])
+    lxx_edges = sum(1 for r in relata if r[2] == "align_greek_hint")
+    dangling = len([r for r in relata if r[2] != "align_greek_hint" and ((r[0] == "vdb_word" and r[1] not in word_map) or (r[3] == "vdb_word" and r[4] not in word_map))])
     report.append(f"- No dangling word relata (excl. LXX): **{'PASS' if dangling == 0 else f'FAIL ({dangling})'}**")
-    report.append(f"- LXX cross-canon anchors: **{lxx_edges:,}** (content-addressed OT-Greek forms — resolve when LXX Greek joins the VDB; intentional, not bugs)")
+    report.append(f"- Hebrew↔Greek alignment hints: **{lxx_edges:,}** (word-level lexical alignments from MACULA — lexical hints only, NOT a Septuagint corpus; by operator decree the LXX never becomes a channel)")
     report.append("- Epistemic tiers: surface=0, gloss/strongs/domain/lemma/LXX=2 (relata-carried, not embedded)")
     (REPO / "docs" / "VDB-BUILD-REPORT.md").write_text("\n".join(report) + "\n")
     print("\n".join(report))
