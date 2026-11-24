@@ -7,6 +7,7 @@
 // study at max reasoning). Admins are paid-tier but spend the token pool,
 // which auto-refills to 3 credits when below 1 credit's worth.
 import { streamText, isStepCount } from "ai";
+import { z } from "zod";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
   bearerToken,
@@ -17,6 +18,7 @@ import {
   CHAT_SYSTEM,
   STUDY_PROMPT,
   VERSE_PROMPT,
+  parseStudy,
 } from "./lib.js";
 import { leviTools } from "./tools.js";
 
@@ -29,6 +31,42 @@ const usdToMC = (usd) => Math.max(1, Math.round(usd * MC_PER_USD));
 // How many model calls (steps) the tool loop may take before we cut it off.
 const TOOL_STEPS = 10;
 
+
+// makeSaveStudyTool — Levi's ONLY write tool. Append-only: creates one new
+// study row for the signed-in caller. The model supplies title + markdown
+// ONLY — user_id comes from the authenticated session, never from the model,
+// and RLS ("own rows only") re-enforces it at the database. No update, no
+// delete, no overwrite. Sizes are capped by the schema.
+function makeSaveStudyTool(supabase, userId) {
+  return {
+    description:
+      "Save a markdown study into the signed-in user's own study library. Append-only — it creates a new saved study; it cannot modify or delete anything. Use only when the user asks you to save, write, or record a study for them.",
+    inputSchema: z.object({
+      title: z.string().max(160).describe("Short study title"),
+      markdown: z.string().max(100000).describe("The full study body in markdown"),
+    }),
+    execute: async ({ title, markdown }) => {
+      const date = new Date().toISOString().split("T")[0];
+      const md = String(markdown || "").slice(0, 100000);
+      const { slug } = parseStudy(md, title || "", date);
+      const { data, error } = await supabase
+        .from("studies")
+        .insert({
+          user_id: userId,
+          title: String(title || "").slice(0, 160) || `Study ${date}`,
+          slug,
+          markdown: md,
+          study_date: date,
+          cost: 0,
+        })
+        .select("id, slug")
+        .maybeSingle();
+      if (error) return { error: "Could not save: " + error.message };
+      return { saved: true, id: data.id, slug: data.slug };
+    },
+  };
+}
+
 function json(res, status, obj) {
   return res.status(status).json(obj);
 }
@@ -36,7 +74,7 @@ function json(res, status, obj) {
 // streamWithToolsFallback — run the tool loop and stream to res. If the loop
 // ends without any visible answer text, run a forced no-tools generation with
 // the gathered tool data injected, so a blank is impossible.
-async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText }) {
+async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText, writeTool }) {
   const gathered = [];
 
   const run = async (toolsEnabled, extraContext) => {
@@ -53,7 +91,7 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
     if (prompt != null) opts.prompt = prompt + (extraContext || "");
     if (messages != null) opts.messages = messages;
     if (toolsEnabled) {
-      opts.tools = leviTools;
+      opts.tools = writeTool ? { ...leviTools, save_study: writeTool } : leviTools;
       opts.stopWhen = isStepCount(TOOL_STEPS);
       opts.onStepFinish = (step) => {
         for (const tr of step.toolResults || []) {
@@ -186,6 +224,7 @@ export async function chatGenerate(req, res) {
     messages: historyMsgs,
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
+    writeTool: makeSaveStudyTool(supabase, user.id),
     onText: async ({ usage }) => {
       // Spend OUTPUT tokens only — input is ~30x cheaper per token and cached.
       const spent = usage?.outputTokens || 0;
@@ -425,6 +464,7 @@ export async function verseGenerate(req, res) {
     prompt: VERSE_PROMPT.replaceAll("{ref}", ref).replaceAll("{text}", text),
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
+    writeTool: makeSaveStudyTool(supabase, user.id),
     onText: async ({ usage }) => {
       const spent = usage?.outputTokens || 0;
       if (usePro && isPaid && !isAdmin) {

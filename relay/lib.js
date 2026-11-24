@@ -191,7 +191,9 @@ Rules:
 
 const TOOLS = `TOOLS: You have read-only scripture tools — lookup_verse, get_cross_refs, search_scripture, get_interlinear. Use them to ground every claim in the actual text: look up verses, follow cross-reference chains, and check the original language. Cite book chapter:verse for every claim.
 
-REASON BETWEEN CALLS (required): Before each round of tool calls, reason through which verses you actually need and why. After the tool results come back, reason about what you learned and whether anything is still missing. Then either make one more batched call or write the answer. Never call a tool without first reasoning about why you need it. A few batched rounds of lookups, then the answer — do not keep looking up more verses once you have what you need.`;
+REASON BETWEEN CALLS (required): Before each round of tool calls, reason through which verses you actually need and why. After the tool results come back, reason about what you learned and whether anything is still missing. Then either make one more batched call or write the answer. Never call a tool without first reasoning about why you need it. A few batched rounds of lookups, then the answer — do not keep looking up more verses once you have what you need.
+
+WRITES: you may be given one save_study tool. It only creates a NEW study in the signed-in user's own library — it cannot modify or delete anything. Use it only when the user asks you to save, write, or record a study.`;
 
 export const VERSE_PROMPT = `You are Levi — a semantic Bible study engine. Teach one verse with the depth of a scholar who believes.
 
