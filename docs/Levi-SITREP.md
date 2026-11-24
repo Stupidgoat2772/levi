@@ -109,6 +109,16 @@ ground truth shape the Super-DB takes in code:
   chunks, (3) the current tools. Then the **cross-reference channel** is the first next
   build — make relata from cross-ref text chunks into the VDB the same way.
 
+### Cross-references: audit + upgrade (the meat — 2026-11-23)
+
+Damian: cross-references are **where the meat is**; do a full audit and a full upgrade
+of this channel as the immediate priority. The current overlay is OpenBible-only
+(256,649 weighted pairs). The upgrade merges the four open sources from the plan —
+**TSK** (phrase-anchored, ~500K, Public Domain), **OpenBible** (weighted, CC BY 4.0),
+**BSB parallels/quotations** (Public Domain), **NuBerea** (typed, CC BY 4.0) — into
+condensed, source-tagged, epistemic-tiered, phrase-anchored edges. This is the channel
+that teaches Levi how Scripture talks to itself; every other channel borrows its shape.
+
 The Engram is Levi's append-only markdown memory: `data/engram/Engram.md`. This section is a tooling context helper — read it before touching the Engram.
 
 - **Fill from the bottom.** The newest entry is always the LAST entry. `scripts/engram.py append` stamps the date (`## YYYY-MM-DD HH:MM — Title #tags`), renders `--refs` as `[[wikilinks]]`, and appends at the end.
