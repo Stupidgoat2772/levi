@@ -15,7 +15,7 @@ import {
 } from "./lib.js";
 import { leviTools } from "./tools.js";
 
-const MAX_CHAT_OUTPUT_TOKENS = 4000; // free model (non-reasoning) — plenty
+const MAX_CHAT_OUTPUT_TOKENS = 8000; // free chat — room for max reasoning + answer (ceiling, not target)
 // Pro chat rides a reasoning model; reasoning tokens count against the output
 // budget, so a small cap leaves zero room for the answer on long queries.
 const PRO_CHAT_OUTPUT_TOKENS = parseInt(process.env.RITUAL_MAX_TOKENS || "16384", 10);
@@ -44,7 +44,7 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
       temperature,
       maxOutputTokens,
       providerOptions: {
-        openrouter: { reasoning: { effort: process.env.RITUAL_REASONING_EFFORT || "high" } },
+        openrouter: { reasoning: { effort: process.env.RITUAL_REASONING_EFFORT || "max" } },
       },
       onFinish: (info) => onText(info),
     };
