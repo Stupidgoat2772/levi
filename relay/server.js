@@ -35,4 +35,5 @@ app.post("/study", (req, res) => {
 });
 
 const port = parseInt(process.env.PORT || "8787", 10);
-app.listen(port, () => console.log(`[relay] levi-relay listening on :${port}`));
+const host = process.env.HOST || "127.0.0.1"; // loopback only; Caddy fronts the TLS
+app.listen(port, host, () => console.log(`[relay] levi-relay listening on ${host}:${port}`));
