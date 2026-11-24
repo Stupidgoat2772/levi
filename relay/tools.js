@@ -86,7 +86,9 @@ async function searchScripture({ query, limit = 10 }) {
 async function getInterlinear({ ref }) {
   const v = await fetchJson(`/interlinear?ref=${encodeURIComponent(ref)}`);
   if (!v) return { error: `No interlinear for "${ref}"` };
-  const words = (v.words || v.tokens || []).filter((w) => w.surface);
+  // REST shape: { verses: [{ words: [...] }] }
+  const verse = Array.isArray(v.verses) ? v.verses[0] : v;
+  const words = (verse?.words || v.words || v.tokens || []).filter((w) => w.surface);
   if (!words.length) return { error: `No interlinear data for "${ref}"` };
   const items = words
     .slice(0, 30)
