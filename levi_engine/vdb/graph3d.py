@@ -79,9 +79,10 @@ def load_graph(db_path: str):
     # Aggregate cross-refs to chapter pairs; positive votes only, no self-loops.
     cur.execute("SELECT from_id, to_id, votes FROM cross_refs WHERE votes > 0")
     I, J, W = [], [], []
+    seen_ve = {}  # (a, b) -> max votes; dedupes the same pair across sources
     for from_id, to_id, votes in cur.fetchall():
-        b1, c1, _ = from_id.rsplit(".", 2)
-        b2, c2, _ = to_id.rsplit(".", 2)
+        b1, c1, v1 = from_id.rsplit(".", 2)
+        b2, c2, v2 = to_id.rsplit(".", 2)
         i = key.get(f"{b1}.{c1}")
         j = key.get(f"{b2}.{c2}")
         if i is None or j is None or i == j:
@@ -89,6 +90,10 @@ def load_graph(db_path: str):
         I.append(i)
         J.append(j)
         W.append(votes)
+        if from_id != to_id:
+            a = i * 256 + (int(v1) - 1)
+            b = j * 256 + (int(v2) - 1)
+            seen_ve[(a, b)] = max(seen_ve.get((a, b), 0), votes)
     con.close()
 
     # Symmetric aggregated weight matrix (directed rows appear once per pair).
@@ -96,7 +101,8 @@ def load_graph(db_path: str):
     A = A + A.T
     A.setdiag(0)
     A = A.tocoo()
-    return A, books, chapters, counts, n_ch
+    ve = [[a, b, v] for (a, b), v in seen_ve.items()]
+    return A, books, chapters, counts, n_ch, ve
 
 
 def spectral_embed(A, dims=3, seed=0):
@@ -214,8 +220,8 @@ def main():
     ap.add_argument("--seed", type=int, default=7)
     args = ap.parse_args()
 
-    A, books, chapters, counts, n = load_graph(args.db)
-    print(f"chapters={n} edges(pairs)={A.nnz // 2}")
+    A, books, chapters, counts, n, ve = load_graph(args.db)
+    print(f"chapters={n} edges(pairs)={A.nnz // 2} verse_edges={len(ve)}")
 
     E = spectral_embed(A, dims=3, seed=args.seed)
     pos = relax(A, E.copy(), iters=140, seed=args.seed)
@@ -253,14 +259,17 @@ def main():
         "meta": {
             "method": "chapter-graph: normalized-Laplacian spectral embed (3D) + "
                       "force relaxation; verses = golden-angle rings around "
-                      "chapter centroids (client-side)",
+                      "chapter centroids (client-side); verse edges packed as "
+                      "[ch*256+verse-1, ch*256+verse-1, votes]",
             "verses": int(counts.sum()),
             "chapters": n,
             "edges": len(edges),
+            "verse_edges": len(ve),
             "seed": args.seed,
         },
         "chapters": chapters_out,
         "edges": edges,
+        "ve": ve,
     }
     Path(args.out).write_text(json.dumps(out, separators=(",", ":")))
     print(f"wrote {args.out}: {len(chapters_out)} chapters, {len(edges)} edges, "
