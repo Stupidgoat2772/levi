@@ -2,6 +2,7 @@
 // serverless duration cap. Stateless; JWT-authed; no tool surface.
 import express from "express";
 import { chatGenerate, studyGenerate } from "./generate.js";
+import { setRelataHook } from "./tools.js";
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
@@ -14,6 +15,38 @@ app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-User-Id");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
+});
+
+// ── relata pulse stream ───────────────────────────────────────────────────
+// Every tool call emits the canonical refs Levi pulled. Clients (the brain
+// visualizer) subscribe here and pulse those synapses. No user identity,
+// no content — just book chapter:verse strings with timestamps.
+const relataEvents = []; // { refs: string[], t: number }
+const sseClients = new Set();
+setRelataHook((refs, t) => {
+  const ev = { refs: refs.slice(0, 32), t };
+  relataEvents.push(ev);
+  if (relataEvents.length > 200) relataEvents.splice(0, relataEvents.length - 200);
+  const line = `data: ${JSON.stringify(ev)}\n\n`;
+  for (const c of sseClients) {
+    try { c.write(line); } catch { /* client gone */ }
+  }
+});
+
+app.get("/events", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+  for (const ev of relataEvents.slice(-20)) res.write(`data: ${JSON.stringify(ev)}\n\n`);
+  sseClients.add(res);
+  const beat = setInterval(() => {
+    try { res.write(": ping\n\n"); } catch { clearInterval(beat); }
+  }, 25000);
+  req.on("close", () => {
+    clearInterval(beat);
+    sseClients.delete(res);
+  });
 });
 
 app.get("/health", (req, res) => res.json({ ok: true, ts: Date.now() }));

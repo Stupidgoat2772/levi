@@ -2,8 +2,18 @@
 // Every tool is read-only and bounded: it reads from the local Levi DB and
 // returns a compact, token-capped result. No writes, no code execution, no
 // network beyond localhost Levi. This is the audited tool surface.
+//
+// Every tool also emits the relata it pulled (canonical refs only — no user
+// data) through a hook wired by server.js; the brain visualizer uses that
+// stream to pulse the synapses Levi just touched.
 import { z } from "zod";
 import { leviFetch } from "./lib.js";
+
+let relataHook = null;
+export function setRelataHook(fn) { relataHook = fn; }
+function emit(refs) {
+  if (relataHook && refs.length) relataHook(refs, Date.now());
+}
 
 function clamp(text, max) {
   if (!text) return "";
@@ -29,6 +39,7 @@ async function fetchJson(path) {
 async function lookupVerse({ ref }) {
   const v = await fetchJson(`/verse?ref=${encodeURIComponent(ref)}`);
   if (!v?.id) return { error: `No verse found for "${ref}"` };
+  emit([refLabel(v)]);
   const out = [];
   out.push(
     `${refLabel(v)} (${v.lang === "grc" ? "Greek NT" : v.lang === "heb" ? "Hebrew OT" : v.testament === "NT" ? "NT" : "OT"}) — "${clamp(String(v.kjv_text || ""), 600)}"`
@@ -69,6 +80,8 @@ async function getCrossRefs({ ref }) {
   const items = list
     .slice(0, 30)
     .map((c) => `${refLabel(c)} — “${clamp(String(c.kjv_text || c.text || ""), 90)}”`);
+  // every relata Levi just pulled pulses on the brain
+  emit([ref, ...list.slice(0, 30).map((c) => refLabel(c))]);
   return { ref, cross_references: items, count: items.length };
 }
 
@@ -79,6 +92,7 @@ async function searchScripture({ query, limit = 10 }) {
   const items = hits
     .slice(0, limit)
     .map((h) => `${refLabel(h)} — “${clamp(String(h.kjv_text || h.text || ""), 120)}”`);
+  emit(hits.slice(0, limit).map((h) => refLabel(h)));
   return { query, results: items, count: items.length };
 }
 
@@ -90,6 +104,7 @@ async function getInterlinear({ ref }) {
   const verse = Array.isArray(v.verses) ? v.verses[0] : v;
   const words = (verse?.words || v.words || v.tokens || []).filter((w) => w.surface);
   if (!words.length) return { error: `No interlinear data for "${ref}"` };
+  emit([refLabel(verse)]);
   const items = words
     .slice(0, 30)
     .map((w) => `${w.surface}${w.translit ? ` (${w.translit})` : ""} ${w.strongs || ""} — ${w.gloss || ""}`.trim());
