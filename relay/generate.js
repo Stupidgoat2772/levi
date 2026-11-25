@@ -21,6 +21,7 @@ import {
   parseStudy,
 } from "./lib.js";
 import { leviTools } from "./tools.js";
+import { rateLimit } from "./rate.js";
 
 const MAX_CHAT_OUTPUT_TOKENS = 8000; // free chat — room for max reasoning + answer (ceiling, not target)
 const PRO_CHAT_OUTPUT_TOKENS = parseInt(process.env.RITUAL_MAX_TOKENS || "16384", 10);
@@ -132,6 +133,11 @@ export async function chatGenerate(req, res) {
   const body = req.body || {};
   const history = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
   if (!history.length) return json(res, 400, { error: "Empty message" });
+
+  // Per-user generation rate limit (tight loop -> 429, not a quota burn).
+  if (!rateLimit(user.id, 30, 5 * 60 * 1000)) {
+    return json(res, 429, { error: "Slow down — too many requests. Try again in a moment.", code: "rate_limited" });
+  }
 
   const { data: profile } = await supabase
     .from("users")
@@ -264,6 +270,10 @@ export async function studyGenerate(req, res) {
   const query = String(body.query || "").trim();
   if (!query) return json(res, 400, { error: "Empty query" });
 
+  if (!rateLimit(user.id, 30, 5 * 60 * 1000)) {
+    return json(res, 429, { error: "Slow down — too many requests. Try again in a moment.", code: "rate_limited" });
+  }
+
   const { data: profile } = await supabase.from("users").select("subscription, tier, is_admin").eq("id", user.id).single();
   const isPaid = profile?.subscription || profile?.tier === "paid";
   const isAdmin = !!profile?.is_admin;
@@ -391,6 +401,10 @@ export async function verseGenerate(req, res) {
   const text = String(body.text || "").trim();
   if (!ref || !text) return json(res, 400, { error: "ref and text required" });
   if (text.length > 20000) return json(res, 400, { error: "Verse text too long" });
+
+  if (!rateLimit(user.id, 30, 5 * 60 * 1000)) {
+    return json(res, 429, { error: "Slow down — too many requests. Try again in a moment.", code: "rate_limited" });
+  }
 
   const { data: profile } = await supabase
     .from("users")
