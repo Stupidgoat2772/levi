@@ -192,7 +192,7 @@ export const leviTools = {
   },
   graph_neighbors: {
     description:
-      "Find the chapters nearest to a seed chapter (or to the chapters hit by a phrase) in Levi's 3D graph space — the same spectral layout behind the background brain visualization. Associationally close chapters cluster together, so give it a reference like 'Romans 5' or a phrase and walk the neighboring chapters.",
+      "Find the chapters nearest to a seed chapter (or to the chapters hit by a phrase) in Levi's 3D graph space — the same spectral layout behind the background brain visualization. Associationally close chapters cluster together, so give it a reference like 'Romans 5' or a phrase, then open the most promising neighboring chapters with lookup_verse. This is free and always available.",
     inputSchema: z.object({
       ref: z.string().optional().describe("Seed reference, e.g. 'Romans 5'"),
       q: z.string().optional().describe("Alternative seed phrase (top search hits become seeds)"),
@@ -202,7 +202,7 @@ export const leviTools = {
   },
   semantic_search: {
     description:
-      "SEMANTIC verse search over Levi's dense embedding index: find verses that are conceptually closest to a phrase or question even when the exact words don't match. Use this alongside search_scripture to trace themes the literal search would miss.",
+      "SEMANTIC verse search over Levi's dense embedding index: find verses that are conceptually closest to a phrase or question even when the exact words don't match. Prefer this when a theme is broader than its vocabulary (grace, resurrection, covenant) or when search_scripture comes back thin. Take the top 2-3 hits and verify each with lookup_verse before citing.",
     inputSchema: z.object({
       query: z.string().describe("The phrase, theme, or question to find verses for"),
       limit: z.number().optional().describe("Max results (default 12)"),
