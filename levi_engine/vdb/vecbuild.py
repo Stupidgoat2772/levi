@@ -62,7 +62,7 @@ def build_verses(main_db_path: str, out_path: str) -> None:
     for start in range(0, len(pending), 256):
         chunk = pending[start:start + 256]
         texts = [t for _, t in chunk]
-        vecs = model.encode(texts, normalize_embeddings=True, batch_size=32,
+        vecs = model.encode(texts, normalize_embeddings=True, batch_size=128,
                             convert_to_numpy=True, show_progress_bar=False)
         vecs = vecs.astype("float16")
         with out:
