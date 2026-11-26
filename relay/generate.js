@@ -77,7 +77,7 @@ function json(res, status, obj) {
 // streamWithToolsFallback — run the tool loop and stream to res. If the loop
 // ends without any visible answer text, run a forced no-tools generation with
 // the gathered tool data injected, so a blank is impossible.
-async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText, writeTool, saves }) {
+async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText, writeTool, saves, semanticEnabled = false }) {
   const gathered = [];
 
   const run = async (toolsEnabled, extraContext) => {
@@ -94,7 +94,11 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
     if (prompt != null) opts.prompt = prompt + (extraContext || "");
     if (messages != null) opts.messages = messages;
     if (toolsEnabled) {
-      opts.tools = writeTool ? { ...leviTools, save_study: writeTool } : leviTools;
+      // semantic_search is a Pro-tier tool (bge-m3 embeds on the paid key).
+      const toolsBase = semanticEnabled ? leviTools : { ...leviTools, semantic_search: undefined };
+      delete toolsBase.semantic_search;
+      opts.tools = semanticEnabled ? toolsBase : toolsBase;
+      opts.tools = writeTool ? { ...opts.tools, save_study: writeTool } : opts.tools;
       opts.stopWhen = isStepCount(TOOL_STEPS);
       opts.onStepFinish = (step) => {
         for (const tr of step.toolResults || []) {
@@ -235,6 +239,7 @@ export async function chatGenerate(req, res) {
     res,
     provider,
     model,
+    semanticEnabled: usePro,
     system: CHAT_SYSTEM + brain,
     messages: historyMsgs,
     temperature: 0.7,
@@ -366,6 +371,7 @@ export async function studyGenerate(req, res) {
     res,
     provider,
     model,
+    semanticEnabled: true,
     prompt: STUDY_PROMPT.replaceAll("{query}", query).replaceAll("{date}", date),
     temperature: 0.7,
     maxOutputTokens,
@@ -486,6 +492,7 @@ export async function verseGenerate(req, res) {
     res,
     provider,
     model,
+    semanticEnabled: usePro,
     prompt: VERSE_PROMPT.replaceAll("{ref}", ref).replaceAll("{text}", text),
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
@@ -613,6 +620,7 @@ async function wordGenerate(req, res) {
     res,
     provider,
     model,
+    semanticEnabled: usePro,
     prompt: WORD_PROMPT
       .replaceAll("{surface}", surface)
       .replaceAll("{translit}", translit)
