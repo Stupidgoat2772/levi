@@ -97,6 +97,29 @@ async function searchScripture({ query, limit = 10 }) {
 }
 
 // get_interlinear — word-by-word for a verse.
+async function lookupWord({ q }) {
+  const w = await fetchJson(`/word?q=${encodeURIComponent(q)}&limit=20`);
+  if (!w) return { error: `No word data for "${q}"` };
+  const strongs = (w.strongs || []).join(", ");
+  const lex = (w.lexicon || [])
+    .slice(0, 4)
+    .map((l) => `${l.translit || l.lemma || l.strongs || ""} — ${l.gloss || ""}${l.definition ? " :: " + l.definition : ""}`.trim())
+    .filter(Boolean)
+    .join(" | ");
+  const occ = (w.occurrences || [])
+    .slice(0, 15)
+    .map((o) => `${o.book} ${o.chapter}:${o.verse} — ${o.kjv_text || ""}`.trim())
+    .join("\n");
+  const dom = (w.domains || [])
+    .map((d) => (typeof d === "string" ? d : d.label || ""))
+    .filter(Boolean)
+    .join(", ");
+  if (Array.isArray(w.occurrences) && w.occurrences.length) {
+    emit(w.occurrences.slice(0, 20).map((o) => `${o.book} ${o.chapter}:${o.verse}`));
+  }
+  return { query: w.query, strongs, lexicon: lex, domains: dom, occurrences: occ };
+}
+
 async function getInterlinear({ ref }) {
   const v = await fetchJson(`/interlinear?ref=${encodeURIComponent(ref)}`);
   if (!v) return { error: `No interlinear for "${ref}"` };
@@ -144,5 +167,13 @@ export const leviTools = {
       ref: z.string().describe("Book chapter:verse"),
     }),
     execute: getInterlinear,
+  },
+  lookup_word: {
+    description:
+      "Look up one Hebrew/Greek word by Strong's number or transliteration: its lexicon gloss and definition, semantic domains, and up to 20 verses where it occurs. Use this when the user asks about a specific word so you can trace its meaning and its other occurrences.",
+    inputSchema: z.object({
+      q: z.string().describe("Strong's code (e.g. H7225, G4102) or the word/transliteration"),
+    }),
+    execute: lookupWord,
   },
 };
