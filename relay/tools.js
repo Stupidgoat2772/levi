@@ -120,6 +120,15 @@ async function lookupWord({ q }) {
   return { query: w.query, strongs, lexicon: lex, domains: dom, occurrences: occ };
 }
 
+async function semanticSearch({ query, limit = 12 }) {
+  const d = await fetchJson(`/semantic?q=${encodeURIComponent(query)}&limit=${limit}`);
+  const results = d?.results || [];
+  if (!results.length) return { error: `No semantic results for "${query}"` };
+  emit(results.map((r) => `${r.book} ${r.chapter}:${r.verse}`));
+  const items = results.slice(0, limit).map((r) => `${r.book} ${r.chapter}:${r.verse} — ${r.kjv_text || ""}`.trim()).join("\n");
+  return { query, results: items };
+}
+
 async function getInterlinear({ ref }) {
   const v = await fetchJson(`/interlinear?ref=${encodeURIComponent(ref)}`);
   if (!v) return { error: `No interlinear for "${ref}"` };
@@ -167,6 +176,15 @@ export const leviTools = {
       ref: z.string().describe("Book chapter:verse"),
     }),
     execute: getInterlinear,
+  },
+  semantic_search: {
+    description:
+      "SEMANTIC verse search over Levi's dense embedding index: find verses that are conceptually closest to a phrase or question even when the exact words don't match. Use this alongside search_scripture to trace themes the literal search would miss.",
+    inputSchema: z.object({
+      query: z.string().describe("The phrase, theme, or question to find verses for"),
+      limit: z.number().optional().describe("Max results (default 12)"),
+    }),
+    execute: semanticSearch,
   },
   lookup_word: {
     description:
