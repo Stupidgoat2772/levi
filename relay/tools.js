@@ -143,6 +143,19 @@ async function getInterlinear({ ref }) {
   return { ref, words: items };
 }
 
+async function graphNeighbors({ ref, q, limit = 10 }) {
+  const params = [];
+  if (ref) params.push(`ref=${encodeURIComponent(ref)}`);
+  if (q) params.push(`q=${encodeURIComponent(q)}`);
+  params.push(`limit=${limit}`);
+  const d = await fetchJson(`/graph_neighbors?${params.join("&")}`);
+  const results = d?.results || [];
+  if (!results.length) return { error: `No graph neighbors for "${ref || q}"` };
+  emit(results.map((r) => `${r.book} ${r.chapter}:1`));
+  const items = results.map((r) => `${r.ref} (3D-distance ${r.distance})`).join("\n");
+  return { seed: ref || q, neighbors: items };
+}
+
 export const leviTools = {
   lookup_verse: {
     description:
@@ -176,6 +189,16 @@ export const leviTools = {
       ref: z.string().describe("Book chapter:verse"),
     }),
     execute: getInterlinear,
+  },
+  graph_neighbors: {
+    description:
+      "Find the chapters nearest to a seed chapter (or to the chapters hit by a phrase) in Levi's 3D graph space — the same spectral layout behind the background brain visualization. Associationally close chapters cluster together, so give it a reference like 'Romans 5' or a phrase and walk the neighboring chapters.",
+    inputSchema: z.object({
+      ref: z.string().optional().describe("Seed reference, e.g. 'Romans 5'"),
+      q: z.string().optional().describe("Alternative seed phrase (top search hits become seeds)"),
+      limit: z.number().optional().describe("Max neighbor chapters (default 10)"),
+    }),
+    execute: graphNeighbors,
   },
   semantic_search: {
     description:
