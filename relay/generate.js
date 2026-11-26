@@ -38,7 +38,7 @@ const TOOL_STEPS = 10;
 // ONLY — user_id comes from the authenticated session, never from the model,
 // and RLS ("own rows only") re-enforces it at the database. No update, no
 // delete, no overwrite. Sizes are capped by the schema.
-function makeSaveStudyTool(supabase, userId) {
+function makeSaveStudyTool(supabase, userId, saves) {
   return {
     description:
       "Save a markdown study into the signed-in user's own study library. Append-only — it creates a new saved study; it cannot modify or delete anything. Use only when the user asks you to save, write, or record a study for them.",
@@ -63,6 +63,7 @@ function makeSaveStudyTool(supabase, userId) {
         .select("id, slug")
         .maybeSingle();
       if (error) return { error: "Could not save: " + error.message };
+      if (saves) saves.push({ id: data.id, slug: data.slug, title: String(title || "").slice(0, 160) });
       return { saved: true, id: data.id, slug: data.slug };
     },
   };
@@ -75,7 +76,7 @@ function json(res, status, obj) {
 // streamWithToolsFallback — run the tool loop and stream to res. If the loop
 // ends without any visible answer text, run a forced no-tools generation with
 // the gathered tool data injected, so a blank is impossible.
-async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText, writeTool }) {
+async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText, writeTool, saves }) {
   const gathered = [];
 
   const run = async (toolsEnabled, extraContext) => {
@@ -119,6 +120,12 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
       `Do not call any tools. Write the answer now.`;
     const fb = await run(false, extra);
     for await (const chunk of fb.textStream) res.write(chunk);
+  }
+
+  // Studies Levi saved via the write tool become clickable links in the chat.
+  for (const s of saves || []) {
+    const safeTitle = String(s.title || "Study").replace(/[|\]]/g, "–").slice(0, 160);
+    res.write(`\n\n[[study:${s.id}|${safeTitle}]]\n\n`);
   }
 }
 
@@ -222,6 +229,7 @@ export async function chatGenerate(req, res) {
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "no-cache");
 
+  const chatSaves = [];
   await streamWithToolsFallback({
     res,
     provider,
@@ -230,7 +238,8 @@ export async function chatGenerate(req, res) {
     messages: historyMsgs,
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
-    writeTool: makeSaveStudyTool(supabase, user.id),
+    writeTool: makeSaveStudyTool(supabase, user.id, chatSaves),
+    saves: chatSaves,
     onText: async ({ usage }) => {
       // Spend OUTPUT tokens only — input is ~30x cheaper per token and cached.
       const spent = usage?.outputTokens || 0;
@@ -471,6 +480,7 @@ export async function verseGenerate(req, res) {
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "no-cache");
 
+  const verseSaves = [];
   await streamWithToolsFallback({
     res,
     provider,
@@ -478,7 +488,8 @@ export async function verseGenerate(req, res) {
     prompt: VERSE_PROMPT.replaceAll("{ref}", ref).replaceAll("{text}", text),
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
-    writeTool: makeSaveStudyTool(supabase, user.id),
+    writeTool: makeSaveStudyTool(supabase, user.id, verseSaves),
+    saves: verseSaves,
     onText: async ({ usage }) => {
       const spent = usage?.outputTokens || 0;
       if (usePro && isPaid && !isAdmin) {
