@@ -121,6 +121,8 @@ async function lookupWord({ q }) {
 }
 
 async function semanticSearch({ query, limit = 12 }) {
+  query = String(query || "").slice(0, 400);
+  limit = Math.max(1, Math.min(parseInt(limit) || 12, 12));
   const d = await fetchJson(`/semantic?q=${encodeURIComponent(query)}&limit=${limit}`);
   const results = d?.results || [];
   if (!results.length) return { error: `No semantic results for "${query}"` };
@@ -144,6 +146,9 @@ async function getInterlinear({ ref }) {
 }
 
 async function graphNeighbors({ ref, q, limit = 10 }) {
+  ref = String(ref || "").slice(0, 80);
+  q = String(q || "").slice(0, 400);
+  limit = Math.max(1, Math.min(parseInt(limit) || 10, 20));
   const params = [];
   if (ref) params.push(`ref=${encodeURIComponent(ref)}`);
   if (q) params.push(`q=${encodeURIComponent(q)}`);

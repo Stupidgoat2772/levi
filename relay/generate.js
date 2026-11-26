@@ -79,6 +79,9 @@ function json(res, status, obj) {
 // the gathered tool data injected, so a blank is impossible.
 async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText, writeTool, saves, semanticEnabled = false }) {
   const gathered = [];
+  const tierNote = semanticEnabled
+    ? "\n\nUSER TIER: Pro — the semantic_search tool (meaning-level search over Levi's embedding index) is available to you for this request."
+    : "\n\nUSER TIER: Free — semantic_search is NOT available for this request. Do not ask for it; use search_scripture and graph_neighbors for retrieval instead.";
 
   const run = async (toolsEnabled, extraContext) => {
     const opts = {
@@ -90,8 +93,8 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
       },
       onFinish: (info) => onText(info),
     };
-    if (system != null) opts.system = system + (extraContext || "");
-    if (prompt != null) opts.prompt = prompt + (extraContext || "");
+    if (system != null) opts.system = system + tierNote + (extraContext || "");
+    if (prompt != null) opts.prompt = prompt + tierNote + (extraContext || "");
     if (messages != null) opts.messages = messages;
     if (toolsEnabled) {
       // semantic_search is a Pro-tier tool (bge-m3 embeds on the paid key).
