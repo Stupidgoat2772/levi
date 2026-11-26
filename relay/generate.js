@@ -80,8 +80,8 @@ function json(res, status, obj) {
 async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText, writeTool, saves, semanticEnabled = false }) {
   const gathered = [];
   const tierNote = semanticEnabled
-    ? "\n\nUSER TIER: Pro — the semantic_search tool (meaning-level search over Levi's embedding index) is available to you for this request."
-    : "\n\nUSER TIER: Free — semantic_search is NOT available for this request. Do not ask for it; use search_scripture and graph_neighbors for retrieval instead.";
+    ? "\n\nCOMPUTE ROUTE: this request runs on Pro compute (the paid model + pro credits are being spent). The semantic_search tool — meaning-level search over Levi's embedding index — IS available to you; prefer it for broad themes and thin literal searches."
+    : "\n\nCOMPUTE ROUTE: this request runs on Free compute (the free model; no pro credits are being spent). semantic_search is NOT available — do not call it and do not ask for it; use search_scripture and graph_neighbors for retrieval instead.";
 
   const run = async (toolsEnabled, extraContext) => {
     const opts = {
