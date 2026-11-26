@@ -232,7 +232,7 @@ Output ONLY markdown. No commentary, no wrapping, no code fences. Just the study
 
 Format:
 
-# <compelling title that reframes the query>
+# <title>
 
 > Study generated {date} via Levi.
 > Query: "{query}"
@@ -258,6 +258,8 @@ Analysis paragraph. Include original Hebrew (OT) or Greek (NT) words with transl
 1. Key principle grounded in a specific verse.
 2. Next principle.
 3. (4-6 total)
+
+TITLE (strict): the line after "# " is the study TITLE shown in the user's Studies list. It must be a SHORT original title of 2-8 words naming the study's central idea — never the query text, never the date, never a verse reference, never "Study"/"Test Study", never an id. No colons, no "— Book Ch:V" suffixes. BAD: "Test Study: The First Light — Genesis 1:3". GOOD: "The First Light". The reference and date go only in the metadata lines below the title.
 
 Rules:
 - 4-8 sections. Each with 1-4 bold verse references and substantial analysis.
