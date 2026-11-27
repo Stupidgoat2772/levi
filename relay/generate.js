@@ -105,6 +105,7 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
       if (!semanticEnabled) delete toolsBase.semantic_search;
       opts.tools = toolsBase;
       opts.tools = writeTool ? { ...opts.tools, save_study: writeTool } : opts.tools;
+      console.log("[relay] tools for this request:", Object.keys(opts.tools).join(", "));
       opts.stopWhen = isStepCount(TOOL_STEPS);
       opts.onStepFinish = (step) => {
         for (const tr of step.toolResults || []) {
