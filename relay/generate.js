@@ -98,9 +98,12 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
     if (messages != null) opts.messages = messages;
     if (toolsEnabled) {
       // semantic_search is a Pro-tier tool (bge-m3 embeds on the paid key).
-      const toolsBase = semanticEnabled ? leviTools : { ...leviTools, semantic_search: undefined };
-      delete toolsBase.semantic_search;
-      opts.tools = semanticEnabled ? toolsBase : toolsBase;
+      // Always copy; never mutate the shared leviTools registry (the old
+      // unconditional delete stripped semantic_search from EVERY request
+      // and mutated leviTools for the process lifetime).
+      const toolsBase = { ...leviTools };
+      if (!semanticEnabled) delete toolsBase.semantic_search;
+      opts.tools = toolsBase;
       opts.tools = writeTool ? { ...opts.tools, save_study: writeTool } : opts.tools;
       opts.stopWhen = isStepCount(TOOL_STEPS);
       opts.onStepFinish = (step) => {
