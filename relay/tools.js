@@ -11,8 +11,10 @@ import { leviFetch } from "./lib.js";
 
 let relataHook = null;
 export function setRelataHook(fn) { relataHook = fn; }
-function emit(refs) {
-  if (relataHook && refs.length) relataHook(refs, Date.now());
+// kind tags which channel the hit came from, so the brain visualizer can
+// render semantic (vector-space) hits distinctly from literal/graph ones.
+function emit(refs, kind = "relata") {
+  if (relataHook && refs.length) relataHook(refs, kind, Date.now());
 }
 
 function clamp(text, max) {
@@ -39,7 +41,7 @@ async function fetchJson(path) {
 async function lookupVerse({ ref }) {
   const v = await fetchJson(`/verse?ref=${encodeURIComponent(ref)}`);
   if (!v?.id) return { error: `No verse found for "${ref}"` };
-  emit([refLabel(v)]);
+  emit([refLabel(v)], "verse");
   const out = [];
   out.push(
     `${refLabel(v)} (${v.lang === "grc" ? "Greek NT" : v.lang === "heb" ? "Hebrew OT" : v.testament === "NT" ? "NT" : "OT"}) — "${clamp(String(v.kjv_text || ""), 600)}"`
@@ -81,7 +83,7 @@ async function getCrossRefs({ ref }) {
     .slice(0, 30)
     .map((c) => `${refLabel(c)} — “${clamp(String(c.kjv_text || c.text || ""), 90)}”`);
   // every relata Levi just pulled pulses on the brain
-  emit([ref, ...list.slice(0, 30).map((c) => refLabel(c))]);
+  emit([ref, ...list.slice(0, 30).map((c) => refLabel(c))], "crossref");
   return { ref, cross_references: items, count: items.length };
 }
 
@@ -92,7 +94,7 @@ async function searchScripture({ query, limit = 10 }) {
   const items = hits
     .slice(0, limit)
     .map((h) => `${refLabel(h)} — “${clamp(String(h.kjv_text || h.text || ""), 120)}”`);
-  emit(hits.slice(0, limit).map((h) => refLabel(h)));
+  emit(hits.slice(0, limit).map((h) => refLabel(h)), "literal");
   return { query, results: items, count: items.length };
 }
 
@@ -115,7 +117,7 @@ async function lookupWord({ q }) {
     .filter(Boolean)
     .join(", ");
   if (Array.isArray(w.occurrences) && w.occurrences.length) {
-    emit(w.occurrences.slice(0, 20).map((o) => `${o.book} ${o.chapter}:${o.verse}`));
+    emit(w.occurrences.slice(0, 20).map((o) => `${o.book} ${o.chapter}:${o.verse}`), "word");
   }
   return { query: w.query, strongs, lexicon: lex, domains: dom, occurrences: occ };
 }
@@ -126,7 +128,7 @@ async function semanticSearch({ query, limit = 12 }) {
   const d = await fetchJson(`/semantic?q=${encodeURIComponent(query)}&limit=${limit}`);
   const results = d?.results || [];
   if (!results.length) return { error: `No semantic results for "${query}"` };
-  emit(results.map((r) => `${r.book} ${r.chapter}:${r.verse}`));
+  emit(results.map((r) => `${r.book} ${r.chapter}:${r.verse}`), "semantic");
   const items = results.slice(0, limit).map((r) => `${r.book} ${r.chapter}:${r.verse} — ${r.kjv_text || ""}`.trim()).join("\n");
   return { query, results: items };
 }
@@ -138,7 +140,7 @@ async function getInterlinear({ ref }) {
   const verse = Array.isArray(v.verses) ? v.verses[0] : v;
   const words = (verse?.words || v.words || v.tokens || []).filter((w) => w.surface);
   if (!words.length) return { error: `No interlinear data for "${ref}"` };
-  emit([refLabel(verse)]);
+  emit([refLabel(verse)], "interlinear");
   const items = words
     .slice(0, 30)
     .map((w) => `${w.surface}${w.translit ? ` (${w.translit})` : ""} ${w.strongs || ""} — ${w.gloss || ""}`.trim());
@@ -156,7 +158,7 @@ async function graphNeighbors({ ref, q, limit = 10 }) {
   const d = await fetchJson(`/graph_neighbors?${params.join("&")}`);
   const results = d?.results || [];
   if (!results.length) return { error: `No graph neighbors for "${ref || q}"` };
-  emit(results.map((r) => `${r.book} ${r.chapter}:1`));
+  emit(results.map((r) => `${r.book} ${r.chapter}:1`), "graph");
   const items = results.map((r) => `${r.ref} (3D-distance ${r.distance})`).join("\n");
   return { seed: ref || q, neighbors: items };
 }
