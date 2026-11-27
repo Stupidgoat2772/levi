@@ -255,12 +255,15 @@ def main():
         for i in range(n)
     ]
 
+    import datetime
     out = {
         "meta": {
             "method": "chapter-graph: normalized-Laplacian spectral embed (3D) + "
                       "force relaxation; verses = golden-angle rings around "
                       "chapter centroids (client-side); verse edges packed as "
                       "[ch*256+verse-1, ch*256+verse-1, votes]",
+            "built": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+            "source_db": str(Path(args.db).resolve().name),
             "verses": int(counts.sum()),
             "chapters": n,
             "edges": len(edges),
