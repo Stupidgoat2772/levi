@@ -559,3 +559,23 @@ python3 -c "from levi_engine import db; db.init()"
 ## 12. One-sentence summary
 
 Levi is back: a 607.5 MB SQLite Bible-study engine with 31,102 verses, 447k original-language tokens, 9 translations, LXX/Vulgate/Peshitta/Targums, 256k cross-references, 373k topic links, language-switch and language-purpose tagging, a labeled Greek→Aramaic bridge, commentary, FTS, a Sefirot study-memory graph with 9 study threads, 76 sections, a 512-row verse-memory index, a local JSON user table with an indexed personal notebook, and CLI/HTTP/MCP front doors — broad enough to be genuinely useful, uneven enough that the status labels matter.
+
+
+---
+
+## 13. Semantic + graph layer (2026-11-27)
+
+The VDB build is live as Levi's semantic layer:
+
+- `/semantic` — originals-only word+lemma embedding index (bge-m3 fp32):
+  71,929 vectors, **100% of them voting** through graph membership
+  (word -> contains -> verse; lemma -> instance_of -> words -> verses),
+  IDF-weighted verse aggregation. Responds `"index": "originals-words-graph"`.
+- `/graph_neighbors` — the 3D spectral chapter graph: associationally close
+  chapters cluster together; it is the layout behind the Ritual brain viz.
+- Ritual gating: `semantic_search` + `/semantic` run on Pro compute only
+  (paid key / pro credits); `graph_neighbors` is free and always available.
+  The relay tells Levi his route on every request (COMPUTE ROUTE note).
+- The brain viz draws a static `graph3d.json` background (31,102 verses,
+  1,189 chapters, 241k verse edges, spectral-embedded) and live pulses from
+  the relay SSE — semantic hits glow warm, graph hits cold, on the DOM flare.
