@@ -17,6 +17,13 @@ function emit(refs, kind = "relata") {
   if (relataHook && refs.length) relataHook(refs, kind, Date.now());
 }
 
+// The thought-watcher's emitter: pulses what the AI *thinks about*, not just
+// what its tools pulled. meta carries strongs codes / original words so the
+// animator can light those layers too.
+export function emitWatch(refs, kind = "think", meta = null) {
+  if (relataHook && (refs?.length || meta)) relataHook(refs || [], kind, Date.now(), meta || null);
+}
+
 function clamp(text, max) {
   if (!text) return "";
   return text.length > max ? text.slice(0, max).trimEnd() + "…" : text;

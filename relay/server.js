@@ -23,8 +23,9 @@ app.use((req, res, next) => {
 // no content — just book chapter:verse strings with timestamps.
 const relataEvents = []; // { refs: string[], t: number }
 const sseClients = new Set();
-setRelataHook((refs, kind, t) => {
+setRelataHook((refs, kind, t, meta) => {
   const ev = { refs: refs.slice(0, 32), kind: kind || "relata", t };
+  if (meta) ev.meta = meta;
   relataEvents.push(ev);
   if (relataEvents.length > 200) relataEvents.splice(0, relataEvents.length - 200);
   const line = `data: ${JSON.stringify(ev)}\n\n`;

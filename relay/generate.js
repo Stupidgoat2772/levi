@@ -21,7 +21,7 @@ import {
   WORD_PROMPT,
   parseStudy,
 } from "./lib.js";
-import { leviTools } from "./tools.js";
+import { leviTools, emitWatch } from "./tools.js";
 import { rateLimit } from "./rate.js";
 
 const MAX_CHAT_OUTPUT_TOKENS = 8000; // free chat — room for max reasoning + answer (ceiling, not target)
@@ -83,6 +83,38 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
     ? "\n\nCOMPUTE ROUTE: this request runs on Pro compute (the paid model + pro credits are being spent). The semantic_search tool — meaning-level search over Levi's embedding index — IS available to you; prefer it for broad themes and thin literal searches."
     : "\n\nCOMPUTE ROUTE: this request runs on Free compute (the free model; no pro credits are being spent). semantic_search is NOT available — do not call it and do not ask for it; use search_scripture and graph_neighbors for retrieval instead.";
 
+  // ── thought-watcher ─────────────────────────────────────────────────────
+  // Scans the generation stream (visible text AND reasoning deltas) for
+  // anything that exists in the DB: verse refs in any form, Strong's codes,
+  // original Hebrew/Greek words and pericope chunks, transliterations.
+  // Every hit pulses the corresponding synapse on the brain animator.
+  const LEVI_BASE = (process.env.LEVI_API_URL || "http://127.0.0.1:8777").replace(/\/+$/, "");
+  const WATCH_HEADERS = {
+    "Content-Type": "application/json",
+    ...(process.env.LEVI_API_KEY ? { Authorization: `Bearer ${process.env.LEVI_API_KEY}` } : {}),
+  };
+  let watcherBuf = "";
+  let watcherTimer = null;
+  const flushWatcher = () => {
+    if (watcherTimer) { clearTimeout(watcherTimer); watcherTimer = null; }
+    const s = watcherBuf;
+    watcherBuf = "";
+    if (!s || s.trim().length < 12) return;
+    fetch(`${LEVI_BASE}/match`, {
+      method: "POST",
+      headers: WATCH_HEADERS,
+      body: JSON.stringify({ text: s.slice(0, 4000) }),
+    })
+      .then((r) => (r && r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        if (d.verses && d.verses.length) emitWatch(d.verses.slice(0, 32), "think");
+        if (d.strongs && d.strongs.length) emitWatch(null, "think-strongs", { strongs: d.strongs });
+        if (d.words && d.words.length) emitWatch(null, "think-word", { words: d.words });
+      })
+      .catch(() => {});
+  };
+
   const run = async (toolsEnabled, extraContext) => {
     const opts = {
       model: provider(model),
@@ -91,7 +123,18 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
       providerOptions: {
         openrouter: { reasoning: { effort: process.env.RITUAL_REASONING_EFFORT || "max" } },
       },
-      onFinish: (info) => onText(info),
+      onChunk: (info) => {
+        const c = info && info.chunk;
+        const t = c ? c.textDelta || c.text || c.reasoning || "" : "";
+        if (!t) return;
+        watcherBuf += typeof t === "string" ? t : "";
+        if (watcherBuf.length >= 320) flushWatcher();
+        else if (!watcherTimer) watcherTimer = setTimeout(flushWatcher, 650);
+      },
+      onFinish: (info) => {
+        flushWatcher();
+        onText(info);
+      },
     };
     if (system != null) opts.system = system + tierNote + (extraContext || "");
     if (prompt != null) opts.prompt = prompt + tierNote + (extraContext || "");
