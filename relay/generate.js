@@ -95,6 +95,29 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
   };
   let watcherBuf = "";
   let watcherTimer = null;
+
+  // ── pulse time gate ───────────────────────────────────────────────────
+  // A dense answer can match dozens of verses at once. Instead of one
+  // white-out, hits queue and drain 2-3 at a time on a soft cadence, so
+  // the brain reads as thinking — a cascade, not an explosion.
+  const pulseQueue = [];
+  let pulseDrainer = null;
+  let lastMeta = "";
+  const drainPulses = () => {
+    pulseDrainer = null;
+    if (!pulseQueue.length) return;
+    const n = Math.min(2 + (Math.random() < 0.4 ? 1 : 0), pulseQueue.length);
+    emitWatch(pulseQueue.splice(0, n), "think");
+    if (pulseQueue.length) pulseDrainer = setTimeout(drainPulses, 340 + Math.random() * 220);
+  };
+  const enqueuePulse = (refs) => {
+    for (const r of refs || []) {
+      if (pulseQueue.length >= 48 || pulseQueue.includes(r)) continue;
+      pulseQueue.push(r);
+    }
+    if (!pulseDrainer) pulseDrainer = setTimeout(drainPulses, 260);
+  };
+
   const flushWatcher = () => {
     if (watcherTimer) { clearTimeout(watcherTimer); watcherTimer = null; }
     const s = watcherBuf;
@@ -108,9 +131,13 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
       .then((r) => (r && r.ok ? r.json() : null))
       .then((d) => {
         if (!d) return;
-        if (d.verses && d.verses.length) emitWatch(d.verses.slice(0, 32), "think");
-        if (d.strongs && d.strongs.length) emitWatch(null, "think-strongs", { strongs: d.strongs });
-        if (d.words && d.words.length) emitWatch(null, "think-word", { words: d.words });
+        if (d.verses && d.verses.length) enqueuePulse(d.verses.slice(0, 32));
+        const meta = JSON.stringify({ s: d?.strongs || [], w: d?.words || [] });
+        if (meta !== lastMeta && (d?.strongs?.length || d?.words?.length)) {
+          lastMeta = meta;
+          if (d.strongs && d.strongs.length) emitWatch(null, "think-strongs", { strongs: d.strongs });
+          if (d.words && d.words.length) emitWatch(null, "think-word", { words: d.words });
+        }
       })
       .catch(() => {});
   };
