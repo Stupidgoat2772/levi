@@ -573,9 +573,10 @@ The VDB build is live as Levi's semantic layer:
   IDF-weighted verse aggregation. Responds `"index": "originals-words-graph"`.
 - `/graph_neighbors` — the 3D spectral chapter graph: associationally close
   chapters cluster together; it is the layout behind the Ritual brain viz.
-- Ritual gating: `semantic_search` + `/semantic` run on Pro compute only
-  (paid key / pro credits); `graph_neighbors` is free and always available.
-  The relay tells Levi his route on every request (COMPUTE ROUTE note).
+- Ritual gating: `semantic_search` + `/semantic` are available on EVERY
+  route (free + pro) — embed cost is negligible and the relay rate limit
+  bounds abuse. `graph_neighbors` is likewise always available. The relay
+  still tells Levi his route per request (COMPUTE ROUTE note).
 - The brain viz draws a static `graph3d.json` background (31,102 verses,
   1,189 chapters, 241k verse edges, spectral-embedded) and live pulses from
   the relay SSE — semantic hits glow warm, graph hits cold, on the DOM flare.

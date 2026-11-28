@@ -80,8 +80,8 @@ function json(res, status, obj) {
 async function streamWithToolsFallback({ res, provider, model, system, prompt, messages, temperature, maxOutputTokens, onText, writeTool, saves, semanticEnabled = false }) {
   const gathered = [];
   const tierNote = semanticEnabled
-    ? "\n\nCOMPUTE ROUTE: this request runs on Pro compute (the paid model + pro credits are being spent). The semantic_search tool — meaning-level search over Levi's embedding index — IS available to you; prefer it for broad themes and thin literal searches."
-    : "\n\nCOMPUTE ROUTE: this request runs on Free compute (the free model; no pro credits are being spent). semantic_search is NOT available — do not call it and do not ask for it; use search_scripture and graph_neighbors for retrieval instead.";
+    ? "\n\nCOMPUTE ROUTE: this request runs on Pro compute (the paid model + pro credits are being spent)."
+    : "\n\nCOMPUTE ROUTE: this request runs on Free compute (the free model; no pro credits are being spent).";
 
   // ── thought-watcher ─────────────────────────────────────────────────────
   // Scans the generation stream (visible text AND reasoning deltas) for
@@ -167,10 +167,12 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
     if (prompt != null) opts.prompt = prompt + tierNote + (extraContext || "");
     if (messages != null) opts.messages = messages;
     if (toolsEnabled) {
-      // semantic_search is a Pro-tier tool (bge-m3 embeds on the paid key).
-      // Always copy; never mutate the shared leviTools registry (the old
-      // unconditional delete stripped semantic_search from EVERY request
-      // and mutated leviTools for the process lifetime).
+      // semantic_search is available on every route now: its embed cost is
+      // negligible (bge-m3 ~1e-8/M; a query is ~10 tokens) and abuse is
+      // bounded by the relay rate limit. Always copy; never mutate the
+      // shared leviTools registry (the old unconditional delete stripped
+      // semantic_search from EVERY request and mutated leviTools for the
+      // process lifetime).
       const toolsBase = { ...leviTools };
       if (!semanticEnabled) delete toolsBase.semantic_search;
       opts.tools = toolsBase;
@@ -316,7 +318,7 @@ export async function chatGenerate(req, res) {
     res,
     provider,
     model,
-    semanticEnabled: usePro,
+    semanticEnabled: true,
     system: CHAT_SYSTEM + brain,
     messages: historyMsgs,
     temperature: 0.7,
@@ -569,7 +571,7 @@ export async function verseGenerate(req, res) {
     res,
     provider,
     model,
-    semanticEnabled: usePro,
+    semanticEnabled: true,
     prompt: VERSE_PROMPT.replaceAll("{ref}", ref).replaceAll("{text}", text),
     temperature: 0.7,
     maxOutputTokens: usePro ? PRO_CHAT_OUTPUT_TOKENS : MAX_CHAT_OUTPUT_TOKENS,
@@ -697,7 +699,7 @@ async function wordGenerate(req, res) {
     res,
     provider,
     model,
-    semanticEnabled: usePro,
+    semanticEnabled: true,
     prompt: WORD_PROMPT
       .replaceAll("{surface}", surface)
       .replaceAll("{translit}", translit)
