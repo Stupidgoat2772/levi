@@ -188,29 +188,58 @@ async function streamWithToolsFallback({ res, provider, model, system, prompt, m
     return streamText(opts);
   };
 
-  const result = await run(true, "");
+  const drain = async (toolsEnabled, extraContext) => {
+    const r = await run(toolsEnabled, extraContext);
+    let t = "";
+    for await (const chunk of r.textStream) {
+      res.write(chunk);
+      t += chunk;
+    }
+    return t;
+  };
+
   let text = "";
-  for await (const chunk of result.textStream) {
-    res.write(chunk);
-    text += chunk;
+  let failed = false;
+  try {
+    text = await drain(true, "");
+  } catch (err) {
+    // Provider-side stalls (AI_StreamProviderError timeouts) must never leave
+    // the client on infinite dots: one visible grace note + one retry, then
+    // a polite close.
+    console.error("[relay] stream attempt 1 failed:", err?.message || err);
+    res.write("\n\n*The model stream stalled — giving it one more try…*\n\n");
+    try {
+      text = await drain(true, "");
+    } catch (err2) {
+      console.error("[relay] stream attempt 2 failed:", err2?.message || err2);
+      failed = true;
+      res.write("\n\n*Levi's line to the model went quiet (provider timeout). Ask again in a moment — or switch to Pro, which rides the paid line.*\n");
+    }
   }
 
-  if (!text.trim() && gathered.length) {
+  if (!failed && !text.trim() && gathered.length) {
     console.error(`[relay] tool loop ended without an answer (${gathered.length} lookups) — forcing fallback`);
     const block = JSON.stringify(gathered).slice(0, 16000);
     const extra =
       `\n\nCRITICAL: You gathered this scripture data with your tools but stopped before writing the answer. ` +
       `Here is everything you gathered:\n${block}\n\nNow write the final answer using this data. ` +
       `Do not call any tools. Write the answer now.`;
-    const fb = await run(false, extra);
-    for await (const chunk of fb.textStream) res.write(chunk);
+    try {
+      await drain(false, extra);
+    } catch (err3) {
+      console.error("[relay] fallback stream failed:", err3?.message || err3);
+      res.write("\n\n*The model went quiet again — ask once more.*\n");
+    }
   }
 
   // Studies Levi saved via the write tool become clickable links in the chat.
-  for (const s of saves || []) {
-    const safeTitle = String(s.title || "Study").replace(/[|\]]/g, "–").slice(0, 160);
-    res.write(`\n\n[[study:${s.id}|${safeTitle}]]\n\n`);
+  if (!failed) {
+    for (const s of saves || []) {
+      const safeTitle = String(s.title || "Study").replace(/[|\]]/g, "–").slice(0, 160);
+      res.write(`\n\n[[study:${s.id}|${safeTitle}]]\n\n`);
+    }
   }
+  res.end();
 }
 
 // ── chat ───────────────────────────────────────────────────────
