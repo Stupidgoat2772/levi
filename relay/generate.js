@@ -297,7 +297,7 @@ export async function chatGenerate(req, res) {
     }
   }
 
-  const key = usePro ? process.env.RITUAL_AI_KEY_PAID : process.env.RITUAL_AI_KEY_FREE;
+  const key = process.env.RITUAL_AI_KEY_PAID || process.env.RITUAL_AI_KEY_FREE;
   if (!key) return json(res, 503, { error: "Generation unavailable — server keys not configured.", code: "keys_missing" });
 
   // Actual deepseek-pro-latest pricing ($/M tokens), for subscriber mLC spend.
@@ -416,7 +416,7 @@ export async function studyGenerate(req, res) {
   // Token-currency spenders: admins always; free users with offer credits.
   const useTokens = isAdmin || (!isPaid && proOfferActive() && tokens > 0);
 
-  const key = isPaid || useTokens ? process.env.RITUAL_AI_KEY_PAID : process.env.RITUAL_AI_KEY_FREE;
+  const key = process.env.RITUAL_AI_KEY_PAID || process.env.RITUAL_AI_KEY_FREE;
   if (!key) return json(res, 503, { error: "Generation unavailable — server keys not configured.", code: "keys_missing" });
 
   // ── tier caps ────────────────────────────────────────────────
@@ -568,7 +568,7 @@ export async function verseGenerate(req, res) {
     }
   }
 
-  const key = usePro ? process.env.RITUAL_AI_KEY_PAID : process.env.RITUAL_AI_KEY_FREE;
+  const key = process.env.RITUAL_AI_KEY_PAID || process.env.RITUAL_AI_KEY_FREE;
   if (!key) return json(res, 503, { error: "Generation unavailable — server keys not configured.", code: "keys_missing" });
 
   const inRate = parseFloat(process.env.RITUAL_PRO_RATE_IN || "0.171");
@@ -696,7 +696,7 @@ async function wordGenerate(req, res) {
     }
   }
 
-  const key = usePro ? process.env.RITUAL_AI_KEY_PAID : process.env.RITUAL_AI_KEY_FREE;
+  const key = process.env.RITUAL_AI_KEY_PAID || process.env.RITUAL_AI_KEY_FREE;
   if (!key) return json(res, 503, { error: "Generation unavailable — server keys not configured.", code: "keys_missing" });
 
   const inRate = parseFloat(process.env.RITUAL_PRO_RATE_IN || "0.171");
