@@ -580,3 +580,88 @@ The VDB build is live as Levi's semantic layer:
 - The brain viz draws a static `graph3d.json` background (31,102 verses,
   1,189 chapters, 241k verse edges, spectral-embedded) and live pulses from
   the relay SSE — semantic hits glow warm, graph hits cold, on the DOM flare.
+
+## 14. Interpreter pivot — the machine reads The Word (2026-12-02)
+
+### Posture — from evidence-surface to interpreter
+We are building an **interpreter**, not a reference system. Humans misread
+because they read fragments and import tradition. Levi's edge is that it
+reads the whole canon and is bound to derive every reading from the original
+alone. The product is a **reading (a verdict)**, justified only by the
+original-language chain that produces it.
+
+### Authority ladder — authoritative order, `#ref LADDER-T1..T5`
+- **`#ref T1` Same author / same book.** John interprets John before anyone else.
+- **`#ref T2` Canon-internal usage.** Scripture interprets Scripture.
+- **`#ref T3` Original word + grammar in its clause.** The inflections ARE the
+  grammar (Hebrew / Aramaic / Greek).
+- **`#ref T4` Contemporaneous cultural context.** Covenant, cult/temple,
+  kingship, kingdom-imperial idiom, purity, second-temple usage. The only
+  outside allowed — allowed because the text does not make sense without it.
+- **`#ref T5` LXX.** Earliest translation-interpretation; subordinate to its
+  Hebrew parent.
+
+Everything later (fathers, commentary, modern translations, confessional
+systems) is **weight zero** — not "weigh less", *dead as authority*. The
+ladder mechanically demotes anything non-original.
+
+### Sources die except the original — `#ref SOURCES-DIE`
+Sources exist only to recover context (T4) and to reconstruct the original
+text (TEXT-COMPILE). Each is a **build-time input; then it dissolves**.
+Runtime knows only T1–T5.
+
+### Earliest-text compile — missing artifact, new deliverable — `#ref TEXT-COMPILE`
+There is **no unified, free, machine-readable "oldest manuscript" text
+spanning OT + NT together**. It has not been done: OT and NT live in separate
+ecosystems, separate epochs (oldest complete Hebrew = Leningrad 1008; oldest
+NT = 3rd–4th c.), separate licenses — and "the original text" is a critical
+reconstruction (editor choice), not a manuscript. We rebuild it once,
+at build time, from:
+- **Hebrew:** WLC 1008 (Public Domain) base; Aleppo Codex (CC-BY) cross-check;
+  DSS + Samaritan Pentateuch + Targum as older witnesses (CACCHT, CC BY-NC) —
+  apparatus only.
+- **Greek:** Codex Sinaiticus XML (downloadable) + CNTR early-witness
+  transcriptions (< AD 400) + Bunning Heuristic Prototype; SBLGNT with license
+  care for commercial repackaging; **NA28 avoided** (restricted).
+- **Reconstruct:** at each variant unit, prefer the earliest-attested reading.
+Then the witnesses die; only the reconstructed original + T4 context remains.
+
+### What we run on today — `#ref CURRENT-TEXT`
+STEPBible Greek (Byzantine-tradition base, KJV-aligned, OpenText-style
+morphology) + STEPBible Hebrew (Leningrad/WLC lineage, ketiv/qere) + LXX
+(Rahlfs 1935) + curated Aramaic roots/Peshitta + MACULA alignments.
+This is a **modern-tagged approximation, not an earliest reconstruction**.
+TEXT-COMPILE replaces it.
+
+### Punctuation is dead — `#ref NO-PUNCT`
+The earliest manuscripts carry no punctuation, spacing, or verse marks;
+punctuation is a later editorial layer. Structure is derived from **morphology
++ word order (T3) only**. "Punctuation variants" are late guesses and are
+dropped from the stack entirely. Where the original permits two grammatical
+parses, the interpreter says so from the inflections alone, and T1 (the
+author's own usage) decides where it can.
+
+### Canon-in-context is retrieval, not giant context — `#ref RETRIEVAL`
+No public model holds the whole canon in one context window reliably, and
+attention degrades over long contexts. **Quality over quantity**: the
+cross-ref / pericope / verse-neighbor graph is the "read the whole"
+mechanism — not a single enormous prompt. The cross-reference upgrade stays
+first-class (it is what serves T2).
+
+### Context is taught once — deferred for compute — `#ref CONTEXT-DEFER`
+Baking T4 into weights requires training compute we do not have now. Until
+then T4 is a **retrieval lookup (contemporaneous sources)**, never an
+authority. The goal stands: context taught once, then the source dies.
+
+### Verdict-first protocol — `#ref VERDICT-FIRST`
+The API's posture flips: state the reading first; justify it with only the
+T1–T4 chain. The original-language evidence survives because it *is* the
+original — not because it is a "source."
+
+### Guardrail — `#ref AUDIT PROMPT`
+No reading stands unless it can be shown **derivable from T1–T4**.
+Automated interpretation's fatal failure is silently re-importing the dead
+sources from model training, dressed as derivation. An audit prompt runs
+behind every interpretation and rejects any conclusion whose T1–T4 chain does
+not close. This is the integrity clause keeping Levi a reader of The Word and
+not a new tradition wearing authority.

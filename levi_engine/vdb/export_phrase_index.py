@@ -114,23 +114,30 @@ def main() -> None:
 
     strongs, domains = {}, {}
     for src, rel, tgt in v.execute(
-        "SELECT source_id, target_type, target_id FROM relata WHERE source_type='vdb_word' AND relation IN ('has_strongs','has_domain')"
+        "SELECT source_id, relation, target_id FROM relata WHERE source_type='vdb_word' AND relation IN ('has_strongs','has_domain')"
     ):
         if src not in wmap:
             continue
         if rel == "has_strongs":
             strongs.setdefault(src, set()).add(tgt)
         elif rel == "has_domain":
-            domains.setdefault(src, set()).add(tgt)
+            for part in tgt.split():
+                domains.setdefault(src, set()).add(part)
     # word meta for the evidence chain
     wmeta = {}
     for vdb_id, lang, norm, surface in v.execute("SELECT vdb_id, lang, norm, surface FROM vdb_words"):
         if vdb_id in wmap:
             wmeta[vdb_id] = (lang, surface, norm)
 
+    def fmt_code(code, lang):
+        code = code.strip() if isinstance(code, str) else str(code)
+        if code.isdigit():
+            return ("G" if lang == "grc" else "H") + code.zfill(4)
+        return code
+
     for wid, idx in wmap.items():
         lang, surface, norm = wmeta.get(wid, ("", wid, ""))
-        s = ",".join(sorted(strongs.get(wid, set())))
+        s = ",".join(sorted(fmt_code(c, lang) for c in strongs.get(wid, set())))
         d = ",".join(sorted(domains.get(wid, set())))
         wrows.append((idx, wid, lang, surface, norm, s, d))
     db.executemany("INSERT INTO word_meta VALUES (?,?,?,?,?,?,?)", wrows)
