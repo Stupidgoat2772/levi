@@ -1,0 +1,9 @@
+# Levi scripture door (Vercel front-door origin)
+45-76-62-73.sslip.io {
+    reverse_proxy 127.0.0.1:8777
+}
+
+# Levi generation relay (Ritual's chat/study stream target)
+relay.45-76-62-73.sslip.io {
+    reverse_proxy 127.0.0.1:8787
+}
