@@ -31,9 +31,16 @@ only from a trusted gateway — never from browsers direct).
 
 - `levi_engine/` — the engine + tiny stdlib HTTP API (ThreadingHTTPServer)
 - `bin/levi` — CLI entrypoint (mcp mode included)
+- `relay/` — generation relay streamed to Ritual
+- `deploy/` — Docker packaging, Caddy doors, host runbook
+- `docs/` — sitrep and design notes
 - `data/users/` — user notebooks (personal context, not doctrine)
 - `data/engram/Engram.md` — durable memory append-only
 - `tests/` — engine + threads + sefirot coverage
+
+Deployment (image, compose, Caddy) lives in `deploy/`; it builds from the repo
+root so the engine and its packaging cannot drift. Ritual (the study client)
+is a separate repository and consumes this API.
 
 The brain (`levi.db`, ~600 MB SQLite in WAL) is a local volume on the host —
 never committed. Point at it with `LEVI_DB_PATH`.
